@@ -22,6 +22,13 @@ namespace XDM.Core.FileHosts
         /// </summary>
         public string SourceUrl { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Page that lists this one file again, when the host has one (the file page on Bunkr),
+        /// otherwise the album or folder. Signed links expire, so this is what a retry asks for
+        /// a fresh link. Empty falls back to <see cref="SourceUrl"/>.
+        /// </summary>
+        public string PageUrl { get; set; } = string.Empty;
+
         public string Name { get; set; } = string.Empty;
 
         /// <summary>

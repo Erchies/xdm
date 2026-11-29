@@ -77,6 +77,7 @@ namespace XDM.Core.FileHosts
                 {
                     Host = Name,
                     SourceUrl = link.Url,
+                    PageUrl = pageUrl,
                     Name = names.Reserve(folder, name),
                     RelativeFolder = folder,
                     Url = mediaUrl,

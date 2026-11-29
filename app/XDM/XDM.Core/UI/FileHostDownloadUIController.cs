@@ -133,7 +133,14 @@ namespace XDM.Core.UI
                 };
 
                 var id = ApplicationContext.CoreService.StartDownload(info, file.Name, FileNameFetchMode.None,
-                    folder, startImmediately, null, Config.Instance.Proxy, queueId, false, Config.Instance.QuietLinkDownloads);
+                    folder, startImmediately, null, Config.Instance.Proxy, queueId, false,
+                    Config.Instance.QuietLinkDownloads, file.Host);
+                if (id != null)
+                {
+                    // Signed links expire: keep the page this file came from so a failure can ask
+                    // the host for a new link instead of retrying the old one.
+                    FileHostRetryService.Remember(id, file);
+                }
                 if (id != null && file.LastModified is DateTime lastModified)
                 {
                     try

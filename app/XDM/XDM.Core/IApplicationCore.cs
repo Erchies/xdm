@@ -27,7 +27,8 @@ namespace XDM.Core
             ProxyInfo? proxyInfo,
             string? queueId,
             bool convertToMp3,
-            bool quiet = false);
+            bool quiet = false,
+            string? fileHost = null);
 
         public void StopDownloads(IEnumerable<string> list, bool closeProgressWindow = false);
 

@@ -81,7 +81,8 @@ namespace XDM.Core
             ProxyInfo? proxyInfo,
             string? queueId,
             bool convertToMp3,
-            bool quiet = false)
+            bool quiet = false,
+            string? fileHost = null)
         {
             Log.Debug($"Starting download: {fileName} {fileNameFetchMode} {convertToMp3} {quiet}");
 
@@ -121,6 +122,9 @@ namespace XDM.Core
             }
             http.SetFileName(FileHelper.SanitizeFileName(fileName), fileNameFetchMode);
             http.SetTargetDirectory(targetFolder);
+            // Known before the download is queued, so a host that takes one at a time is honoured
+            // from the very first file of an album.
+            FileHostRetryService.Slots.Register(http.Id!, fileHost);
             if (quiet)
             {
                 LinkDownloads.MarkQuiet(http.Id!);
@@ -148,7 +152,9 @@ namespace XDM.Core
             {
                 startType = DownloadStartType.Stopped;
             }
-            else if (liveDownloads.Count >= Config.Instance.MaxParallelDownloads)
+            // A host that takes one download at a time (Bunkr) waits its turn like a full queue.
+            else if (liveDownloads.Count >= Config.Instance.MaxParallelDownloads
+                || !FileHostRetryService.Slots.TryAcquire(id))
             {
                 startImmediately = false;
                 queuedDownloads.Add(id, quiet);
@@ -273,7 +279,9 @@ namespace XDM.Core
                 if (liveDownloads.ContainsKey(item.Key) || queuedDownloads.ContainsKey(item.Key)) return;
                 // Link downloads added with "no windows" stay without windows when resumed.
                 var quiet = nonInteractive || LinkDownloads.IsMarkedQuiet(item.Key);
-                if (liveDownloads.Count >= Config.Instance.MaxParallelDownloads)
+                FileHostRetryService.HostOf(item.Key);
+                if (liveDownloads.Count >= Config.Instance.MaxParallelDownloads
+                    || !FileHostRetryService.Slots.TryAcquire(item.Key))
                 {
                     queuedDownloads.Add(item.Key, quiet);
                     ApplicationContext.Application.RunOnUiThread(() =>
@@ -434,8 +442,10 @@ namespace XDM.Core
                 var http = source as IBaseDownloader;
                 DetachEventHandlers(http);
                 DownloadStats.Remove(http.Id);
+                FileHostRetryService.Slots.Release(http.Id);
                 RemoveStateFiles(http.Id, false);
                 LinkDownloads.UnmarkQuiet(http.Id);
+                FileHostRetryService.Forget(http.Id);
                 FileHostFileDates.Apply(Config.DataDir, http.Id, http.TargetFile);
                 ApplicationContext.Application.DownloadFinished(http.Id, http.FileSize < 0 ? new FileInfo(http.TargetFile).Length : http.FileSize, http.TargetFile);
 
@@ -482,6 +492,7 @@ namespace XDM.Core
                 var http = source as IBaseDownloader;
                 DetachEventHandlers(http);
                 DownloadStats.Remove(http.Id);
+                FileHostRetryService.Slots.Release(http.Id);
                 liveDownloads.Remove(http.Id);
                 ApplicationContext.Application.DownloadFailed(http.Id);
                 if (activeProgressWindows.ContainsKey(http.Id))
@@ -489,6 +500,9 @@ namespace XDM.Core
                     var prgWin = activeProgressWindows[http.Id];
                     prgWin.DownloadFailed(new ErrorDetails { Message = ErrorMessages.GetLocalizedErrorMessage(args.ErrorCode) });
                 }
+
+                // GoFile / Bunkr / Erome links expire: ask the host for a fresh one and resume.
+                FileHostRetryService.TryScheduleRetry(http.Id);
 
                 Helpers.RunGC();
                 ProcessNextQueuedItem();
@@ -503,6 +517,7 @@ namespace XDM.Core
                 var http = source as IBaseDownloader;
                 DetachEventHandlers(http);
                 DownloadStats.Remove(http.Id);
+                FileHostRetryService.Slots.Release(http.Id);
                 liveDownloads.Remove(http.Id);
                 ApplicationContext.Application.DownloadCanelled(http.Id);
 
@@ -588,7 +603,14 @@ namespace XDM.Core
         {
             if (queuedDownloads.Count > 0)
             {
-                var kv = queuedDownloads.First();
+                // Downloads of a host that is already busy (Bunkr) keep their place in the queue
+                // and start when it frees up; the next one that can run goes first.
+                var startable = queuedDownloads.Where(q => !FileHostRetryService.Slots.IsWaitingForHost(q.Key)).ToList();
+                if (startable.Count == 0)
+                {
+                    return;
+                }
+                var kv = startable[0];
                 queuedDownloads.Remove(kv.Key);
                 var entry = AppDB.Instance.Downloads.GetDownloadById(kv.Key);// ApplicationContext.Current.GetInProgressDownloadEntry(kv.Key);
                 if (entry != null)
@@ -716,6 +738,7 @@ namespace XDM.Core
                 files.Add(Path.Combine(Config.DataDir, id + ".info"));
                 files.Add(FileHostFileDates.PathFor(Config.DataDir, id));
                 files.Add(LinkDownloads.QuietMarkerPath(id));
+                files.Add(FileHostRetry.PathFor(Config.DataDir, id));
             }
             files.Add(Path.Combine(Config.DataDir, id + ".state"));
             files.Add(Path.Combine(Config.DataDir, id + ".state.1"));
@@ -849,12 +872,13 @@ namespace XDM.Core
 
                 if (request != null)
                 {
-                    this.StartDownload(request, entry.Name,
+                    var newId = this.StartDownload(request, entry.Name,
                                    FileNameFetchMode.FileNameAndExtension,
                                    entry.TargetDir, true, entry.Authentication, entry.Proxy, null,
                                    convertToMp3, LinkDownloads.IsMarkedQuiet(entry.Id));
                     RemoveDownload(entry, false, false);
                     LinkDownloads.UnmarkQuiet(entry.Id);
+                    FileHostRetryService.Transfer(entry.Id, newId);
                 }
             }
             catch (Exception ex)

@@ -16,6 +16,11 @@ namespace XDM.Core.FileHosts
     /// </summary>
     public class BunkrResolver : IFileHostResolver
     {
+        /// <summary>
+        /// Name this resolver reports, also used to hold Bunkr to one download at a time.
+        /// </summary>
+        public const string HostName = "Bunkr";
+
         public const string SignApi = "https://glb-apisign.cdn.cr/sign";
         public const string DownloadApi = "https://dl.bunkr.cr/api/_001_v2";
         public const string DownloadReferer = "https://dl.bunkrr.cr/";
@@ -37,7 +42,7 @@ namespace XDM.Core.FileHosts
             this.options = options;
         }
 
-        public string Name => "Bunkr";
+        public string Name => HostName;
 
         public bool CanHandle(string url) => IsBunkrLink(url);
 
@@ -184,6 +189,7 @@ namespace XDM.Core.FileHosts
             {
                 Host = Name,
                 SourceUrl = sourceUrl,
+                PageUrl = itemUrl,
                 Name = name,
                 RelativeFolder = folder,
                 Url = downloadLink,

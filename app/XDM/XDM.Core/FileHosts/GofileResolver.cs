@@ -236,6 +236,7 @@ namespace XDM.Core.FileHosts
             {
                 Host = Name,
                 SourceUrl = sourceUrl,
+                PageUrl = sourceUrl,
                 Name = names.Reserve(folder, FileHostNames.Sanitize(rawName)),
                 RelativeFolder = folder,
                 Url = link!,

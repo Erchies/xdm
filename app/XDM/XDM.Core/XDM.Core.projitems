@@ -177,6 +177,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)FileHosts\BunkrResolver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FileHosts\FileHostFileDates.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FileHosts\FileHostHttp.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FileHosts\FileHostRetry.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FileHosts\HostSlots.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FileHostRetryService.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FileHosts\FileHostModels.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FileHosts\FileHostNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FileHosts\FileHostResolvers.cs" />

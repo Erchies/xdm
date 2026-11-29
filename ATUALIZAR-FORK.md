@@ -95,13 +95,13 @@ Não use `gh repo sync --force` nem o botão "Discard commits" do GitHub: eles a
 
 ### Onde podem aparecer conflitos
 
-Os arquivos novos (`FileHosts/`, `FileHostDownloadUIController.cs`, `IFileHostDownloadView.cs`, `Dialogs/FileHostDownload/`, `XDM.FileHosts.Tests/`, `DownloadStats.cs`, `DuplicateDownloads.cs`, `LinkDownloads.cs`, `MainWindow/AllDownloadsRow.cs`) não existem no original e não entram em conflito. Estes arquivos do XDM original foram editados e podem conflitar:
+Os arquivos novos (`FileHosts/`, `FileHostDownloadUIController.cs`, `IFileHostDownloadView.cs`, `Dialogs/FileHostDownload/`, `XDM.FileHosts.Tests/`, `DownloadStats.cs`, `DuplicateDownloads.cs`, `LinkDownloads.cs`, `MainWindow/AllDownloadsRow.cs`, `FileHosts/FileHostRetry.cs`, `FileHosts/HostSlots.cs`, `FileHostRetryService.cs`) não existem no original e não entram em conflito. Estes arquivos do XDM original foram editados e podem conflitar:
 
 | Arquivo | O que a integração acrescentou |
 |---|---|
 | `app/XDM/XDM.Core/Config.cs` | propriedades `FileHostCreateSubfolders`, `GofileAccountToken`, `GofileWebsiteTokenSalt`, `FileHostIncludeFilter`, `FileHostIgnoreFilter`, `BunkrCleanName`, `QuietLinkDownloads`, `SkipDuplicateDownloads` |
 | `app/XDM/XDM.Core/IO/ConfigIO.cs` | leitura e gravação dessas propriedades (os dois lados precisam continuar batendo) |
-| `app/XDM/XDM.Core/ApplicationCore.cs` | `using XDM.Core.FileHosts`; em `DownloadFinished`, `FileHostFileDates.Apply` (data de envio do Bunkr) e `LinkDownloads.UnmarkQuiet`; em `GetStateFiles`, os arquivos `<id>.filedate` e `<id>.quiet`; parâmetro `quiet` de `StartDownload` (fila, `ResumeDownload`, `RestartDownload`); `DownloadStats.Update`/`Remove` nos eventos de progresso, fim, falha e cancelamento; checagem de duplicado em `AddDownload` |
+| `app/XDM/XDM.Core/ApplicationCore.cs` | `using XDM.Core.FileHosts`; em `DownloadFinished`, `FileHostFileDates.Apply` (data de envio do Bunkr) e `LinkDownloads.UnmarkQuiet`; em `GetStateFiles`, os arquivos `<id>.filedate` e `<id>.quiet`; parâmetro `quiet` de `StartDownload` (fila, `ResumeDownload`, `RestartDownload`); `DownloadStats.Update`/`Remove` nos eventos de progresso, fim, falha e cancelamento; checagem de duplicado em `AddDownload`; `FileHostRetryService.TryScheduleRetry` em `DownloadFailed`, `Forget` em `DownloadFinished` e `Transfer` em `RestartDownload`; `<id>.filehost` em `GetStateFiles`; `FileHostRetryService.Slots` (um download do Bunkr por vez) em `StartDownload`, `ResumeDownload`, `ProcessNextQueuedItem` e nos eventos de fim, falha e cancelamento; parâmetro `fileHost` de `StartDownload` |
 | `app/XDM/XDM.Core/IApplicationCore.cs` | parâmetro opcional `quiet` em `StartDownload` |
 | `app/XDM/XDM.Core/IPlatformUIService.cs` | método `ShowFileHostDownloadWindow` |
 | `app/XDM/XDM.Core/UI/NewDownloadDialogUIController.cs` | desvio de links GoFile/Bunkr/Erome para a janela nova; checagem de duplicado e `quiet` em `OnDownloadClicked` |
@@ -256,10 +256,26 @@ exemplo no mesmo formato da que o projeto usa nos testes dele.
 | Erome: lista, mas o download falha com 403 no XDM | o CDN passou a exigir outro `Referer` ou um cookie | `EromeResolver.Resolve` (`pageUrl`) |
 | Erome: a pasta sai com o código do álbum em vez do nome | a meta `og:title` mudou | `EromeResolver.GetAlbumTitle` |
 | Erome: nenhuma resposta do site | pode ser bloqueio do provedor: teste `curl -I https://www.erome.com/` | nada a mexer no código |
+| Um download falha e o XDM não tenta sozinho de novo | sem registro `<id>.filehost`, 5 tentativas gastas na última hora, ou a página não lista mais o arquivo com o mesmo nome | `FileHostRetry`, `FileHostRetryService` (o motivo fica no `log.txt` com `XDM_DEBUG_MODE=1`) |
 
 ---
 
 ## Pendências conhecidas
+
+Sobre a nova tentativa automática (links que expiram):
+
+- Cada download de GoFile/Bunkr/Erome guarda em `<id>.filehost` a página de onde veio (no Bunkr, a página do
+  arquivo; nos outros, o álbum ou pasta) e o link colado. Na falha, o XDM relista essa página, troca o link
+  assinado e retoma de onde parou: até 5 tentativas, esperando 5s, 15s, 45s, 2min e 5min.
+- **Pasta do GoFile com senha:** a senha não é guardada, então a nova tentativa não consegue relistar e o
+  download fica parado. Use "Reiniciar" pela janela do GoFile/Bunkr/Erome, colando o link com a senha.
+- **Um download do Bunkr por vez.** O Bunkr só aceita um download por vez, então os arquivos de um álbum entram na
+  fila e começam um após o outro, mesmo com o limite geral do XDM em 3. Os segmentos por arquivo (Configurações →
+  Rede) continuam valendo, e a **listagem** do álbum ainda abre até 4 páginas ao mesmo tempo
+  (`FileHostOptions.MaxParallelRequests`). GoFile e Erome seguem o limite geral.
+- O arquivo é reencontrado pelo nome. Se a página passar a dar outro nome a ele (por exemplo ao ligar ou
+  desligar "nomes limpos" do Bunkr), a nova tentativa não acha e desiste — só uma página com um único
+  arquivo é aceita mesmo com nome diferente.
 
 Conferido em 2026-11-02:
 
