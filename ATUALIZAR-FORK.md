@@ -15,6 +15,9 @@ O XDM **não** se atualiza mais com `git merge` (veja o passo 3). GoFile, Bunkr 
 
 Os comandos usam `git`, `gh` (GitHub CLI) e `dotnet` (SDK 8). Rode no **Git Bash**, a partir da pasta do fork.
 
+Para levar uma mudança ao outro PC não é preciso recompilar lá: o push publica uma release
+e o próprio XDM se atualiza pelo botão **Procurar atualizações** (veja o passo 7).
+
 ---
 
 ## 1. Linha de base
@@ -306,7 +309,62 @@ Limites conhecidos:
 
 ---
 
-## 7. Depois de qualquer atualização
+## 7. Como o botão de atualização funciona
+
+O XDM tem **Menu → Procurar atualizações**, que antes abria uma página do autor original.
+Agora ele olha as releases **deste fork** e se atualiza sozinho.
+
+### O ciclo
+
+1. Você faz `git push origin master`.
+2. O GitHub Actions (`.github/workflows/fork-release.yml`) compila a versão Release, roda
+   os testes, zipa a pasta do aplicativo e publica uma release `v<versão>`.
+3. A versão é `<APP_VERSION do AppInfo.cs>.<número da execução>`, por exemplo `8.0.25.42`.
+   O workflow grava esse número no `AppInfo.cs` antes de compilar, então o app sabe qual
+   build ele é. Uma cópia compilada na sua máquina fica com os três números (`8.0.25`), que
+   conta como mais antiga que qualquer build do CI.
+4. No outro PC, o botão compara, mostra o que mudou (a lista de commits desde a release
+   anterior) e, se você confirmar, baixa o zip e instala.
+
+### A instalação
+
+O Windows não deixa um programa sobrescrever os próprios arquivos, então a troca é feita
+por um `.cmd` separado, gerado por `ForkUpdateScript.cs`:
+
+1. espera o XDM fechar (até 60 s);
+2. copia a pasta atual para um backup em `%TEMP%\xdm-update-<data>\backup`;
+3. copia a versão nova por cima;
+4. se a cópia falhar, devolve o backup;
+5. abre o XDM de novo.
+
+Arquivos que não fazem parte do build (seus `.txt`, configurações soltas na pasta) não são
+apagados: a cópia só acrescenta e sobrescreve. O log de cada atualização fica em
+`%TEMP%\xdm-update-<data>\update.log`.
+
+### Onde cada coisa está
+
+| O quê | Arquivo |
+|---|---|
+| Endereço das releases do fork | `XDM.Core/Links.cs` → `ForkLatestReleaseGH` |
+| Ler a resposta do GitHub, comparar versões | `XDM.Core/Updater/ForkUpdateCheck.cs` |
+| Gerar o `.cmd` que troca a pasta | `XDM.Core/Updater/ForkUpdateScript.cs` |
+| Baixar o zip, descompactar, disparar o script | `XDM.Core/Updater/ForkUpdater.cs` |
+| Barra de progresso do download | `XDM.Core/UI/ForkUpdaterUIController.cs` |
+| Texto da janela de confirmação | chaves `UPD_*` nos arquivos de idioma |
+| Publicar a release | `.github/workflows/fork-release.yml` |
+
+### Se der errado
+
+| Sintoma | Provável causa | Onde olhar |
+|---|---|---|
+| "Não foi possível falar com o GitHub" | sem internet, ou a API recusou | teste `curl https://api.github.com/repos/Erchies/xdm/releases/latest` |
+| Diz que já está atualizado, mas você acabou de publicar | o workflow ainda está rodando, ou falhou | aba Actions do repositório |
+| "Não foi possível instalar: No permission to write" | o XDM está numa pasta protegida (Program Files) | mova para uma pasta sua, ou rode como administrador |
+| Atualizou e o XDM não voltou | a cópia falhou e o backup foi restaurado | `%TEMP%\xdm-update-<data>\update.log` |
+
+---
+
+## 8. Depois de qualquer atualização
 
 1. Rode os testes:
    ```bash
