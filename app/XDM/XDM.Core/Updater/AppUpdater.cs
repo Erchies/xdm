@@ -33,7 +33,12 @@ namespace XDM.Core.Updater
             try
             {
                 Log.Debug("Checking for updates...");
-                if (UpdateChecker.GetAppUpdates(ApplicationContext.CoreService.AppVerion, out IList<UpdateInfo> upd, out bool firstUpdate))
+                // Helper tools only. The upstream app release must never be offered here: since
+                // October 2026 upstream is a different program (Kotlin/JVM), and its installer
+                // would replace this fork, GoFile/Bunkr/Erome support and all. Updates to the
+                // app itself come from this fork's own releases (see ForkUpdater).
+                if (UpdateChecker.GetAppUpdates(ApplicationContext.CoreService.AppVerion, out IList<UpdateInfo> upd,
+                        out bool firstUpdate, UpdateMode.YoutubeDLUpdateOnly))
                 {
                     Updates = upd;
                     if (upd != null && upd.Count > 0)

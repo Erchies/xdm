@@ -802,7 +802,9 @@ namespace XDM.Wpf.UI
 
         private void menuCheckForUpdate_Click(object sender, RoutedEventArgs e)
         {
-            UpdateClicked?.Invoke(sender, e);
+            // Looks for a new build of this fork. The toolbar button (BtnHelp) keeps raising
+            // UpdateClicked, which offers the helper tools (yt-dlp) first.
+            CheckForUpdateClicked?.Invoke(sender, e);
         }
 
         private void menuAbout_Click(object sender, RoutedEventArgs e)

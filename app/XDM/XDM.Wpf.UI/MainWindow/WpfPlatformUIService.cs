@@ -183,6 +183,20 @@ namespace XDM.Wpf.UI
         public void ShowMessageBox(object? window, string message)
         {
             var wnd = window is IApplication || window == GetMainWindow() || window == null ? GetMainWindow() : (Window)window;
+            if (wnd == null)
+            {
+                // Can happen before the main window exists: the IPC server reports a port it
+                // could not bind from its own thread while the app is still starting. Showing
+                // the message without an owner beats taking the process down with it.
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher == null)
+                {
+                    MessageBox.Show(message);
+                    return;
+                }
+                dispatcher.Invoke(new Action(() => MessageBox.Show(message)));
+                return;
+            }
             wnd.Dispatcher.Invoke(new Action(() =>
             {
                 MessageBox.Show(wnd, message);

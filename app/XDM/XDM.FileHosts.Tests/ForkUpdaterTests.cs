@@ -158,6 +158,24 @@ namespace XDM.FileHosts.Tests
         }
 
         [Test]
+        public void WaitsBeforeStartingXdmAgain()
+        {
+            var script = Build();
+
+            // Port 8597 stays held for a moment after the old process ends; starting again at
+            // once made the new instance report the port as taken and crash on the warning.
+            var pause = $"ping -n {ForkUpdateScript.RestartDelaySeconds + 1} 127.0.0.1 >nul";
+            var copy = script.IndexOf("robocopy \"%NEWDIR%\" \"%APPDIR%\"", StringComparison.Ordinal);
+            var wait = script.IndexOf(pause, copy, StringComparison.Ordinal);
+            var start = script.IndexOf("start \"\" \"%XDMEXE%\"", wait, StringComparison.Ordinal);
+
+            Assert.Greater(wait, copy, "a espera vem depois da cópia");
+            Assert.Greater(start, wait, "o XDM só volta depois da espera");
+            Assert.AreEqual(2, script.Split(new[] { pause }, StringSplitOptions.None).Length - 1,
+                "a espera vale para o caminho de sucesso e o de falha");
+        }
+
+        [Test]
         public void GivesUpIfXdmNeverCloses()
         {
             var script = Build();
