@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using TraceLog;
 using Translations;
 using XDM.Core.UI;
@@ -531,11 +532,6 @@ namespace XDM.Core
 
             ApplicationContext.MainWindow.UpdateClicked += (s, e) =>
             {
-                if (AppUpdater.IsAppUpdateAvailable)
-                {
-                    PlatformHelper.OpenBrowser(AppUpdater.UpdatePage);
-                    return;
-                }
                 if (AppUpdater.IsComponentUpdateAvailable)
                 {
                     if (ApplicationContext.MainWindow.Confirm(ApplicationContext.MainWindow, AppUpdater.ComponentUpdateText))
@@ -544,7 +540,7 @@ namespace XDM.Core
                     }
                     return;
                 }
-                ApplicationContext.PlatformUIService.ShowMessageBox(ApplicationContext.MainWindow, TextResource.GetText("MSG_NO_UPDATE"));
+                CheckForkUpdate();
             };
 
             ApplicationContext.MainWindow.BrowserMonitoringButtonClicked += (s, e) =>
@@ -574,7 +570,7 @@ namespace XDM.Core
 
             ApplicationContext.MainWindow.CheckForUpdateClicked += (s, e) =>
             {
-                PlatformHelper.OpenBrowser(AppUpdater.UpdatePage);
+                CheckForkUpdate();
             };
 
             ApplicationContext.MainWindow.SchedulerClicked += (s, e) =>
@@ -596,6 +592,65 @@ namespace XDM.Core
         public void ShowQueueWindow(object window)
         {
             QueueWindowManager.ShowWindow(window, ApplicationContext.PlatformUIService.CreateQueuesAndSchedulerWindow());
+        }
+
+        /// <summary>
+        /// Looks for a newer build published by this fork, shows what changed and, once the user
+        /// agrees, downloads and installs it. The check runs off the UI thread.
+        /// </summary>
+        private void CheckForkUpdate()
+        {
+            new Thread(() =>
+            {
+                var release = ForkUpdater.FetchLatestRelease();
+                var current = ForkUpdateCheck.CurrentVersion();
+
+                RunOnUiThread(() =>
+                {
+                    if (release == null)
+                    {
+                        ApplicationContext.PlatformUIService.ShowMessageBox(ApplicationContext.MainWindow,
+                            TextResource.GetText("UPD_CHECK_FAILED"));
+                        return;
+                    }
+
+                    if (!ForkUpdateCheck.IsNewer(release, current))
+                    {
+                        ApplicationContext.PlatformUIService.ShowMessageBox(ApplicationContext.MainWindow,
+                            string.Format(TextResource.GetText("UPD_UP_TO_DATE"), ForkUpdateCheck.Format(current)));
+                        return;
+                    }
+
+                    if (!ForkUpdater.IsSupportedPlatform)
+                    {
+                        ApplicationContext.PlatformUIService.ShowMessageBox(ApplicationContext.MainWindow,
+                            TextResource.GetText("UPD_WINDOWS_ONLY"));
+                        return;
+                    }
+
+                    // The language files hold one line per key, so the prompt is joined here.
+                    var nl = Environment.NewLine;
+                    var prompt = string.Format(TextResource.GetText("UPD_AVAILABLE_1"),
+                            ForkUpdateCheck.Format(release!.Version),
+                            ForkUpdateCheck.Format(current),
+                            FormattingHelper.FormatSize(release.AssetSize))
+                        + nl + nl + TextResource.GetText("UPD_AVAILABLE_2")
+                        + nl + ForkUpdateCheck.ShortNotes(release.Notes)
+                        + nl + nl + TextResource.GetText("UPD_AVAILABLE_3")
+                        + nl + nl + TextResource.GetText("UPD_AVAILABLE_4");
+
+                    if (!ApplicationContext.MainWindow.Confirm(ApplicationContext.MainWindow, prompt))
+                    {
+                        return;
+                    }
+
+                    var dialog = ApplicationContext.PlatformUIService.CreateUpdateUIDialog();
+                    var controller = new ForkUpdaterUIController(dialog, release);
+                    dialog.Load += (_, _) => controller.StartUpdate();
+                    dialog.Show();
+                });
+            })
+            { IsBackground = true, Name = "fork-update-check" }.Start();
         }
 
         private void LaunchUpdater(UpdateMode updateMode)

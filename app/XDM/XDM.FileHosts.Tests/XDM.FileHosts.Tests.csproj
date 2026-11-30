@@ -19,7 +19,10 @@
   <ItemGroup>
     <Compile Include="..\XDM.Core\FileHosts\*.cs" Exclude="..\XDM.Core\FileHosts\FileHostWebClient.cs" LinkBase="FileHosts" />
     <Compile Include="..\XDM.Core\Translations\TextResource.cs" LinkBase="Translations" />
-    <Compile Include="..\XDM.Core\DownloadStats.cs;..\XDM.Core\DuplicateDownloads.cs" LinkBase="Core" />
+    <Compile Include="..\XDM.Core\DownloadStats.cs;..\XDM.Core\DuplicateDownloads.cs;..\XDM.Core\AppInfo.cs" LinkBase="Core" />
+    <!-- Only the parts of the updater that are pure logic; the download and the folder swap
+         need the rest of XDM.Core and are exercised by hand. -->
+    <Compile Include="..\XDM.Core\Updater\ForkUpdateCheck.cs;..\XDM.Core\Updater\ForkUpdateScript.cs" LinkBase="Updater" />
     <Content Include="..\Lang\English.txt" LinkBase="Lang" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

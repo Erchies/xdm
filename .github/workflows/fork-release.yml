@@ -1,0 +1,91 @@
+name: Publish fork build
+
+# Builds the Windows app on every push to master and publishes it as a GitHub release,
+# so the "Check for updates" button inside XDM always has something to compare against.
+# The version is "<APP_VERSION from AppInfo.cs>.<run number>", which keeps growing and
+# always compares higher than a hand built copy of the same release.
+
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        run: |
+          $appInfo = 'app/XDM/XDM.Core/AppInfo.cs'
+          $content = Get-Content $appInfo -Raw
+          if ($content -notmatch 'APP_VERSION = "(\d+\.\d+\.\d+)"') {
+            throw "APP_VERSION not found in $appInfo"
+          }
+          $version = "$($Matches[1]).$env:GITHUB_RUN_NUMBER"
+          # Stamp it so the running app can tell which build it is.
+          $content = $content -replace 'APP_VERSION = "\d[\d.]*"', "APP_VERSION = `"$version`""
+          [System.IO.File]::WriteAllText($appInfo, $content, (New-Object System.Text.UTF8Encoding $true))
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Building version $version"
+
+      - name: Build
+        run: dotnet build app/XDM/XDM.Wpf.UI/XDM.Wpf.UI.csproj -c Release
+
+      - name: Test
+        run: dotnet test app/XDM/XDM.FileHosts.Tests --verbosity minimal
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $out = "app/XDM/XDM.Wpf.UI/bin/Release/net4.7.2"
+          if (-not (Test-Path "$out/xdm-app.exe")) { throw "xdm-app.exe not found in $out" }
+          $zip = "xdm-fork-$version-win.zip"
+          Compress-Archive -Path "$out/*" -DestinationPath $zip -CompressionLevel Optimal
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          "{0:N1} MB" -f ((Get-Item $zip).Length / 1MB) | Write-Host
+
+      - name: Write the release notes
+        id: notes
+        shell: pwsh
+        run: |
+          # What this build contains: the commits since the previous published release.
+          $previous = git tag --list 'v*' --sort=-creatordate | Select-Object -First 1
+          if ($previous) {
+            $log = git log --no-merges --pretty=format:'- %s' "$previous..HEAD"
+          } else {
+            $log = git log --no-merges --pretty=format:'- %s' -n 10
+          }
+          if (-not $log) { $log = '- ' + (git log -1 --pretty=format:'%s') }
+          Set-Content -Path notes.md -Value $log -Encoding utf8
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          gh release create "v$version" "${{ steps.package.outputs.zip }}" `
+            --title "XDM fork $version" `
+            --notes-file notes.md `
+            --latest
