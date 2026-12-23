@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'subhra74/xdm' # the original's site; a fork has none
     runs-on: ubuntu-latest
 
     steps:

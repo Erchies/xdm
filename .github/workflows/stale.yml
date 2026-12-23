@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   stale:
+    if: github.repository == 'subhra74/xdm' # a fork has no issues
     runs-on: ubuntu-latest
     steps:
       # Issues with no human activity for 6 months are closed right away, without a warning.

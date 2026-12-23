@@ -10,6 +10,8 @@ name: Publish fork build
 on:
   push:
     branches: [ "master" ]
+    # Notes alone change nothing in the app.
+    paths-ignore: [ "**.md", "docs/**" ]
   workflow_dispatch:
 
 permissions:
@@ -106,10 +108,10 @@ jobs:
       - name: Write the release notes
         shell: pwsh
         run: |
-          # The commits since the last release of this version of XDM; upstream's own are not listed.
+          # The commits since the last release of this version of XDM. --first-parent leaves out what merges brought in.
           $previous = git describe --tags --abbrev=0 --match '${{ steps.version.outputs.tags }}' HEAD 2>$null
-          $log = if ($previous) { git log --no-merges --pretty=format:'- %s' "$previous..HEAD" }
-                 else { git log --no-merges --pretty=format:'- %s' -n 10 }
+          $log = if ($previous) { git log --first-parent --no-merges --pretty=format:'- %s' "$previous..HEAD" }
+                 else { git log --first-parent --no-merges --pretty=format:'- %s' -n 10 }
           if (-not $log) { $log = '- ' + (git log -1 --pretty=format:'%s') }
           Set-Content -Path notes.md -Value $log -Encoding utf8
 
