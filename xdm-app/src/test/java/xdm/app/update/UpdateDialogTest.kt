@@ -1,11 +1,13 @@
 package xdm.app.update
 
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Test
 import xdm.DownloadManagerTestBase
 import xdm.app.AppMain
 import xdm.app.I8N
+import xdm.app.filehosts.loadEnglish
 import java.awt.Component
 import java.awt.Container
 import java.awt.GraphicsEnvironment
@@ -20,6 +22,10 @@ class UpdateDialogTest : DownloadManagerTestBase() {
     private val release = ForkRelease(
         "9.0.1303", "- Atualização em um clique\n- Downloads em lote sem janelas", "xdm-9.0.1303-x64.msi", "https://github.com/x", 67_512_900, "",
     )
+
+    /** The texts are global: the tests that run next expect English. */
+    @AfterEach
+    fun restoreEnglish() = loadEnglish()
 
     private fun buttons(c: Component): List<JButton> =
         (if (c is JButton) listOf(c) else emptyList()) + ((c as? Container)?.components?.flatMap(::buttons) ?: emptyList())

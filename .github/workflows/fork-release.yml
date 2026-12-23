@@ -59,13 +59,14 @@ jobs:
           if ($text -notmatch '"currentVersion"\s*:\s*"(\d+\.\d+)\.(\d+)"') { throw "No a.b.c currentVersion in $file" }
           $base = $Matches[1]; $patch = [int]$Matches[2]
           $upstream = [math]::Floor($patch / 100)
-          $used = @(git tag --list "v$base.$upstream??" | ForEach-Object { [int]($_ -split '\.')[-1] })
+          $used = @(git tag --list "v$base.${upstream}??" | ForEach-Object { [int]($_ -split '\.')[-1] })
           $next = [math]::Max($patch, (($used + 0) | Measure-Object -Maximum).Maximum + 1)
           if ([math]::Floor($next / 100) -ne $upstream) { throw "No revisions left for $base.$upstream" }
           $version = "$base.$next"
           $text = $text -replace '("currentVersion"\s*:\s*)"[^"]*"', "`$1`"$version`""
           [IO.File]::WriteAllText((Resolve-Path $file), $text)
           "version=$version" >> $env:GITHUB_OUTPUT
+          "tags=v$base.${upstream}??" >> $env:GITHUB_OUTPUT
           Write-Host "Building version $version"
 
       - name: Test what this fork adds
@@ -106,7 +107,7 @@ jobs:
         shell: pwsh
         run: |
           # The commits since the last release of this version of XDM; upstream's own are not listed.
-          $previous = git describe --tags --abbrev=0 --match 'v9.*' HEAD 2>$null
+          $previous = git describe --tags --abbrev=0 --match '${{ steps.version.outputs.tags }}' HEAD 2>$null
           $log = if ($previous) { git log --no-merges --pretty=format:'- %s' "$previous..HEAD" }
                  else { git log --no-merges --pretty=format:'- %s' -n 10 }
           if (-not $log) { $log = '- ' + (git log -1 --pretty=format:'%s') }

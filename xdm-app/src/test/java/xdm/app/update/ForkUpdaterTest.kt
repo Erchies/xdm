@@ -12,6 +12,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import xdm.DownloadManagerTestBase
 import xdm.app.filehosts.loadEnglish
+import xdm.app.utils.win.Win32Registry
 import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -112,6 +113,15 @@ class ForkUpdaterTest : DownloadManagerTestBase() {
         // whoami refuses the installer's arguments and exits; the script then goes on to the "launcher".
         ForkUpdater.install(msi, Installation(File(system, "whoami.exe"), perUser = true), File(system, "whoami.exe"))
         assertEquals(ForkUpdater.SCRIPT, File(folder, "install.cmd").readText())
+    }
+
+    /** Where an installation for all users leaves its folder; read here with a value every Windows has. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun readsTheMachinesRegistry() {
+        val build = Win32Registry.getMachineString("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber")
+        assertTrue(build.orEmpty().toIntOrNull() != null, "read '$build'")
+        assertNull(Win32Registry.getMachineString("SOFTWARE\\XDM no such key", "InstallPath"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package xdm
 
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -10,6 +11,7 @@ import xdm.app.I8N
 import xdm.app.filehosts.FileHostDialog
 import xdm.app.filehosts.FileHostSettings
 import xdm.app.filehosts.ResolvedFile
+import xdm.app.filehosts.loadEnglish
 import java.awt.Component
 import java.awt.Container
 import java.awt.GraphicsEnvironment
@@ -22,6 +24,10 @@ import javax.swing.SwingUtilities
 
 /** The dialog laid out but never shown. `-Dxdm.dumpFileHosts=<folder>` writes pictures of it. */
 class FileHostDialogTest : DownloadManagerTestBase() {
+    /** The texts are global: the tests that run next expect English. */
+    @AfterEach
+    fun restoreEnglish() = loadEnglish()
+
     private fun all(c: Component): List<Component> =
         listOf(c) + ((c as? Container)?.components?.flatMap(::all) ?: emptyList())
 
