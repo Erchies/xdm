@@ -61,6 +61,7 @@ object DesktopUiSink : UiSink {
     /** A download session starts: the last one's bar and table are not shown again. */
     override fun showProgress(id: Long, fileName: String) {
         app.forgetProgress(id)
+        if (FileHosts.isQuiet(id)) return
         app.showProgressWindow(id, fileName)
     }
 
@@ -99,11 +100,13 @@ object DesktopUiSink : UiSink {
     override fun spaceWarning(folder: String, needed: Long, free: Long, isTempFolder: Boolean) =
         app.showSpaceWarning(folder, needed, free, isTempFolder)
 
-    override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long) =
-        app.showDownloadCompleteWindow(id, folder, fileName, fileSize)
+    override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long) {
+        if (!FileHosts.isQuiet(id)) app.showDownloadCompleteWindow(id, folder, fileName, fileSize)
+    }
 
-    override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long, note: AssemblyNote?, noteDetail: String?) =
-        app.showDownloadCompleteWindow(id, folder, fileName, fileSize, note?.let { noteText(it, noteDetail) })
+    override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long, note: AssemblyNote?, noteDetail: String?) {
+        if (!FileHosts.isQuiet(id)) app.showDownloadCompleteWindow(id, folder, fileName, fileSize, note?.let { noteText(it, noteDetail) })
+    }
 
     /** The one line the download-complete window shows for a download saved another way than the usual remux. */
     private fun noteText(note: AssemblyNote, detail: String?): String = when (note) {

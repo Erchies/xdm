@@ -205,7 +205,7 @@ class FileHostCommonTest {
     @Test
     fun optionsSurviveSavingAndDefaultWithoutAFile() {
         assertEquals(FileHostSettings(), FileHostSettings.load(dir.path))
-        val settings = FileHostSettings(false, "tök=en", "salt", "mp4, çã", "sample", true)
+        val settings = FileHostSettings(false, "tök=en", "salt", "mp4, çã", "sample", true, quiet = true)
         settings.save(dir.path)
         assertEquals(settings, FileHostSettings.load(dir.path))
         assertEquals(listOf("mp4", "çã"), settings.toOptions().include)

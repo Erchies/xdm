@@ -832,6 +832,7 @@ FH_GF_SALT=GoFile X-Website-Token salt
 FH_INCLUDE=Only names containing
 FH_IGNORE=Skip names containing
 FH_BK_CLEAN_NAME=Bunkr: clean names (page title only, without the server code)
+FH_QUIET=Download without opening a window for each file
 FH_OPTIONS_HINT=Leave the token empty to use a guest account. Change the salt only if GoFile stops listing folders. Filters take words separated by commas and apply to Bunkr and Erome.
 FH_LIST=List files
 FH_STOP=Stop
