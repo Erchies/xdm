@@ -323,11 +323,15 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
             return
         }
         listedFor = source
+        showFiles(files)
+        if (files.isEmpty()) MessageBox.show(this, title, text("FH_NOTHING_FOUND"))
+        else if (thenDownload != null) add(files, thenDownload)
+    }
+
+    internal fun showFiles(files: List<ResolvedFile>) {
         chkAll.isSelected = true
         showRows(files.map { Row(it) })
         updateSummary()
-        if (files.isEmpty()) MessageBox.show(this, title, text("FH_NOTHING_FOUND"))
-        else if (thenDownload != null) add(files, thenDownload)
     }
 
     private fun showRows(value: List<Row>) {
@@ -412,7 +416,7 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
         }, "filehost-add").apply { isDaemon = true }.start()
     }
 
-    private fun addLinks(links: String) {
+    internal fun addLinks(links: String) {
         txtLinks.text = listOf(txtLinks.text.trim(), links.trim()).filter { it.isNotEmpty() }.joinToString("\n")
         txtLinks.caretPosition = 0
     }

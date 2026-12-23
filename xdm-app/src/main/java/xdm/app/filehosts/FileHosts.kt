@@ -212,7 +212,10 @@ class FileHostClient : FileHostHttp, AutoCloseable {
  */
 object FileHostRefresh {
     /** The waits before each automatic attempt; after the last one the error is shown. */
-    private val delaysMs = longArrayOf(5_000, 15_000, 45_000, 120_000, 300_000)
+    internal var delaysMs = longArrayOf(5_000, 15_000, 45_000, 120_000, 300_000)
+
+    /** Asks a download's page for its file; tests put their own here. */
+    internal var locate: (ExtractorSource) -> ResolvedFile? = ::locateOnline
 
     /** A download left alone this long starts counting again, so retrying it by hand days later still works. */
     private const val RESET_AFTER_MS = 60 * 60 * 1000L
@@ -261,7 +264,7 @@ object FileHostRefresh {
             try {
                 Thread.sleep(delay)
                 if (!stillFailed(id)) return@Thread
-                val file = findAgain(source)
+                val file = locate(source)
                 // Resumed, deleted or refreshed by hand meanwhile: that is the user's choice, left alone.
                 if (!stillFailed(id)) return@Thread
                 if (file == null) {
@@ -281,7 +284,7 @@ object FileHostRefresh {
 
     private fun stillFailed(id: Long) = AppContext.db.getById(id)?.status == RecordStatus.ERROR
 
-    private fun findAgain(source: ExtractorSource): ResolvedFile? {
+    private fun locateOnline(source: ExtractorSource): ResolvedFile? {
         val options = FileHostSettings.load(AppContext.configDir).toOptions(filters = false)
         return FileHostClient().use { findAgain(source, FileHosts.resolvers(it, options)) }
     }
