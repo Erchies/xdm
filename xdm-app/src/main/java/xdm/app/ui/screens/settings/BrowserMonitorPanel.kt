@@ -2,6 +2,7 @@ package xdm.app.ui.screens.settings
 
 import xdm.app.AppConfig
 import xdm.app.AppContext
+import xdm.app.CaptureAll
 import xdm.app.I8N
 import xdm.app.ui.components.BrowserExtensionPanel
 import xdm.app.utils.ScaledEmptyBorder
@@ -28,6 +29,7 @@ class BrowserMonitorPanel : SettingsPanel() {
         preferredSize = Dimension(110.px, preferredSize.height)
         maximumSize = preferredSize
     }
+    private val tglCaptureAll = SettingsToggle()
     private val tglGetServerTime = SettingsToggle()
     private val tglDetectSubtitles = SettingsToggle()
 
@@ -47,6 +49,7 @@ class BrowserMonitorPanel : SettingsPanel() {
         add(
             settingsSection(
                 I8N.text("SETTINGS_SEC_FILETYPES"),
+                settingsRow(I8N.text("LBL_CAPTURE_ALL"), I8N.text("LBL_CAPTURE_ALL_SUB"), tglCaptureAll),
                 settingsFullRow(
                     I8N.text("DESC_FILETYPES"),
                     I8N.text("DESC_FILETYPES_SUB"),
@@ -116,7 +119,8 @@ class BrowserMonitorPanel : SettingsPanel() {
 
     fun load() {
         val config = AppContext.config
-        txtFileExt.text = config.fileExtensions.joinToString(", ")
+        tglCaptureAll.isSelected = CaptureAll.ANY in config.fileExtensions
+        txtFileExt.text = (config.fileExtensions - CaptureAll.ANY).joinToString(", ")
         txtVidExt.text = config.videoExtensions.joinToString(", ")
         txtBlockedHosts.text = config.blockedHosts.joinToString(", ")
         // The config holds KB, the choices are MB.
@@ -127,7 +131,8 @@ class BrowserMonitorPanel : SettingsPanel() {
 
     fun save() {
         val config = AppContext.config
-        config.fileExtensions = txtFileExt.text.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val types = txtFileExt.text.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != CaptureAll.ANY }
+        config.fileExtensions = if (tglCaptureAll.isSelected) listOf(CaptureAll.ANY) + types else types
         config.videoExtensions = txtVidExt.text.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         config.blockedHosts = txtBlockedHosts.text.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         config.minVideoSize = (cmbMinVidSize.selectedItem as Long) * 1024

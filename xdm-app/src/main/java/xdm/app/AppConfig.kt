@@ -447,7 +447,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
         "MSIX", "BIN", "IMG", "EPUB", "ODT", "ODS", "ODP", "MP4", "MKV", "WEBM", "MOV", "M4V", "WMV", "FLV",
         "MPG", "MPEG", "MP3", "M4A", "AAC", "FLAC", "WAV", "OGG", "OPUS"
     )
-    override var fileExtensions: List<String> = defFileExtensions
+    override var fileExtensions: List<String> = listOf(CaptureAll.ANY) + defFileExtensions
     override var defVideoExtensions: List<String> = MediaFilter.DEFAULT_VIDEO_EXTENSIONS
     override var videoExtensions: List<String> = defVideoExtensions
     override var defBlockedHosts: List<String> = MediaFilter.DEFAULT_BLOCKED_HOSTS

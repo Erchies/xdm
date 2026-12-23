@@ -9,6 +9,7 @@ import xdm.app.I8N
 import xdm.app.torrent.TorrentLaunch
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
+import xdm.app.CaptureAll
 import xdm.app.update.UpdateChecker
 import xdm.app.utils.Browser
 import xdm.app.utils.GcScheduler
@@ -419,7 +420,7 @@ object BrowserIntegration {
     private fun onSyncMessage(context: RequestContext) {
         val data = ConfigDto(
             enabled = true,
-            fileExts = AppContext.config.fileExtensions,
+            fileExts = CaptureAll.typesFor(AppContext.config.fileExtensions),
             blockedHosts = AppContext.config.blockedHosts,
             requestFileExts = requestFileExts(AppContext.config.videoExtensions, AppContext.config.detectSubtitles),
             mediaTypes = MediaFilter.MEDIA_TYPES +

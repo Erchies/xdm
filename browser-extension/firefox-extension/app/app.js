@@ -236,6 +236,10 @@ class App {
         if (this.blockedHosts.find(item => hostName.indexOf(item) >= 0)) {
             return false;
         }
+        // "*": XDM is set to capture every download.
+        if (this.fileExts.includes("*")) {
+            return true;
+        }
         let path = file || u.pathname;
         let upath = path.toUpperCase();
         // fileExts arrive without a leading dot; match on ".EXT" so names that merely
