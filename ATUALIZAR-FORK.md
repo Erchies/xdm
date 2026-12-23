@@ -27,13 +27,13 @@ Versões de cada base usadas como referência. **Atualize esta tabela sempre que
 | Base | Branch | Commit de referência | Data do commit |
 |---|---|---|---|
 | subhra74/xdm | `master` | `1ca5a25aae007826c859c81bea494e7c102e1242` | 2023-06-19 |
-| ZeroHackz/BunkrDownloader-Portable | `release/latest` | `25e928ad` (não portado: nada novo de descoberta de links) | 2026-10-24 |
-| Lysagxra/BunkrDownloader | `main` | `dddf52d6` | 2026-10-21 |
+| ZeroHackz/BunkrDownloader-Portable | `release/latest` | `55ef66e` (nada novo de descoberta de links) | 2026-12-20 |
+| Lysagxra/BunkrDownloader | `main` | `8c50d81` (nada novo a portar, veja as pendências) | 2026-12-20 |
 | ltsdw/gofile-downloader | `main` | `48349ba` (não portado: só linha de comando e pastas) | 2026-09-30 |
 | M4p4/EromeDownloader | `main` | `a3ee9d3a4cf6415cc967c3690fc0335adf4f3d1b` | 2026-06-01 |
 | gofile-downloader-gui (local) | — | sem git | — |
 
-Referências conferidas em 2026-11-02.
+Referências conferidas em 2026-12-23.
 
 ---
 
@@ -47,8 +47,8 @@ while read repo base branch; do
   gh api "repos/$repo/compare/$base...$branch" --jq '"commits novos: \(.ahead_by)", (.commits[] | "  " + .sha[0:7] + " " + (.commit.message | split("\n")[0])), (.files[] | "  arquivo: " + .filename)'
 done <<'EOF'
 subhra74/xdm 1ca5a25aae007826c859c81bea494e7c102e1242 master
-ZeroHackz/BunkrDownloader-Portable 25e928a release/latest
-Lysagxra/BunkrDownloader dddf52d main
+ZeroHackz/BunkrDownloader-Portable 55ef66e release/latest
+Lysagxra/BunkrDownloader 8c50d81 main
 ltsdw/gofile-downloader 48349ba main
 M4p4/EromeDownloader a3ee9d3a4cf6415cc967c3690fc0335adf4f3d1b main
 EOF
@@ -280,22 +280,24 @@ Sobre a nova tentativa automática (links que expiram):
   desligar "nomes limpos" do Bunkr), a nova tentativa não acha e desiste — só uma página com um único
   arquivo é aceita mesmo com nome diferente.
 
-Conferido em 2026-11-02:
+Conferido em 2026-12-23: nada a portar.
 
-- **subhra74/xdm:** 135 commits novos, mas o projeto virou outro programa (Kotlin/JVM, veja
-  o passo 3). Nada a portar; nada a mesclar.
-- **Lysagxra/BunkrDownloader:** portado o [`dddf52d`](https://github.com/Lysagxra/BunkrDownloader/commit/dddf52d),
-  que desfaz os escapes `\uXXXX` do caminho do CDN. O [`7035a46`](https://github.com/Lysagxra/BunkrDownloader/commit/7035a46)
-  (servidor marcado como offline sem motivo) não precisa de nada aqui: este port nunca
-  marca servidor como offline, só avisa a partir da página de status, e página de status
-  fora do ar já não gera aviso. O resto (`#98` juntar as partes num temporário, `#102` e o
-  refactor de dataclasses) é do lado do download, que é do XDM.
-- **ZeroHackz/BunkrDownloader-Portable:** 42 commits, todos de descoberta de links já
-  vindos do Lysagxra, ou coisas da interface Python (suporte a Linux, lembrar configurações).
-- **ltsdw/gofile-downloader:** o [`48349ba`](https://github.com/ltsdw/gofile-downloader/commit/48349ba)
-  mexe em linha de comando e em criação de pastas. A extração do id continua igual, e a
-  daqui (`ParseContentId`) já aceita mais formatos.
-- **M4p4/EromeDownloader:** sem commits novos.
+- **Lysagxra/BunkrDownloader:** 10 commits novos. Nenhum muda a descoberta de links:
+  o conserto de certificado SSL (`5896782`) usa `certifi` porque o `aiohttp` não acha o
+  pacote de certificados em alguns sistemas — no .NET quem fornece isso é o Windows; o
+  escape unicode só virou constante de módulo, com o mesmo comportamento que já portamos;
+  os guardas de servidor offline são os que este port já tem, por só avisar a partir da
+  página de status; os guardas de página malformada (sem paginação, sem `<h1>` de nome)
+  já estão cobertos; e `url_type.ALBUM` -> `url_type is UrlType.ALBUM` conserta um defeito
+  que eles criaram num refactor (todo link virava álbum), que este port nunca teve. O
+  resto é retomada de download e barra de progresso, que aqui é trabalho do XDM.
+- **ZeroHackz/BunkrDownloader-Portable:** 18 commits, os de descoberta vindos do Lysagxra;
+  o resto é interface (temas claro e escuro, Linux, AppImage) e versões.
+- **ltsdw/gofile-downloader** e **M4p4/EromeDownloader:** sem commits novos.
+- **subhra74/xdm:** 307 commits e a release 9.0.13, mas é o projeto Kotlin (veja o passo 3).
+
+Conferido em 2026-11-02: portado o `dddf52d` do Lysagxra, que desfaz os escapes do caminho
+do CDN. O restante daquela leva era do lado do download.
 
 Limites conhecidos:
 
