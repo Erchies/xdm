@@ -1,5 +1,7 @@
 package xdm.app
 
+import xdm.app.filehosts.FileHostRefresh
+import xdm.app.filehosts.RenewLinkDialog
 import xdm.app.AppContext.db
 import xdm.app.I8N.text
 import xdm.app.ui.components.ChecksumPanel
@@ -405,9 +407,11 @@ class AppInstance : IAppInstance {
         // window over the new progress window (and a modal dialog would block the window meanwhile).
         SwingUtilities.invokeLater {
             // A torrent's window follows its state by itself.
-            if (isTorrent(id)) return@invokeLater if (onlyIfOpen) Unit else showTorrentProgress(id)
+            if (isTorrent(id) && !onlyIfOpen) return@invokeLater showTorrentProgress(id)
             var prgWnd = prgWndMap[id]
             if (onlyIfOpen) {
+                // Resumed from the list with no window open: quiet from here on, when it completes too.
+                if (prgWnd == null && torrentProgress[id] == null) BrowserDownloads.remove(id)
                 if (prgWnd?.isPaused == true) prgWnd.showStarted()
                 return@invokeLater
             }
@@ -518,7 +522,12 @@ class AppInstance : IAppInstance {
         runOnUIThread { showRefreshWindowInternal(id) }
     }
 
-    private fun showRefreshWindowInternal(id: Long) {
+    private fun showRefreshWindowInternal(id: Long, byHand: Boolean = false) {
+        // Bunkr, GoFile and Erome: XDM gets the link itself, and this window is only for when it can't.
+        if (!byHand && FileHostRefresh.canRenew(id)) {
+            RenewLinkDialog.open(appWindow, id) { showRefreshWindowInternal(id, byHand = true) }
+            return
+        }
         // Refreshing rewrites an HTTP task's link; there is nothing to refresh without one.
         if (AppContext.taskInfoDB.getHttpTask(id) == null) {
             MessageBox.show(appWindow, "XDM", text("ERR_NO_REFRESH"))

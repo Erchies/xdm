@@ -14,10 +14,12 @@ import xdm.app.filehosts.FileHostNetworkException
 import xdm.app.filehosts.FileHostRefresh
 import xdm.app.filehosts.FileHosts
 import xdm.app.filehosts.ResolvedFile
-import xdm.core.downloaders.ExtractorSource
+import xdm.app.filehosts.RenewedLink
+import xdm.core.downloaders.HttpDownloadTaskInfo
 import xdm.manager.RecordStatus
 import java.io.File
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.util.Random
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -27,11 +29,15 @@ class FileHostDownloadTest : DownloadManagerTestBase() {
     private val fileServer = LocalFileServer(data)
     private val delays = FileHostRefresh.delaysMs
     private val locate = FileHostRefresh.locate
+    private val online = FileHostRefresh.online
+    private val poll = FileHostRefresh.networkPollMs
 
     @AfterEach
     fun restore() {
         FileHostRefresh.delaysMs = delays
         FileHostRefresh.locate = locate
+        FileHostRefresh.online = online
+        FileHostRefresh.networkPollMs = poll
         fileServer.stop()
     }
 
@@ -43,9 +49,9 @@ class FileHostDownloadTest : DownloadManagerTestBase() {
     @Test
     fun anExpiredLinkIsAskedForAgainAndTheFileGetsItsUploadDate() {
         val uploaded = 1_700_000_000_000L
-        val asked = CopyOnWriteArrayList<ExtractorSource>()
+        val asked = CopyOnWriteArrayList<HttpDownloadTaskInfo>()
         FileHostRefresh.delaysMs = longArrayOf(100, 100, 100)
-        FileHostRefresh.locate = { asked += it; file("clip.bin", fileServer.url("new")) }
+        FileHostRefresh.locate = { asked += it; RenewedLink(fileServer.url("new"), it.headers, it.cookie) }
 
         val folder = File(dir, "Album") // not there yet: the download makes it
         val task = FileHosts.task(file("clip.bin", fileServer.url("old"), date = uploaded), folder.path)
@@ -64,10 +70,53 @@ class FileHostDownloadTest : DownloadManagerTestBase() {
         val output = File(folder, "clip.bin")
         assertArrayEquals(data, output.readBytes())
         assertTrue(waitFor { output.lastModified() == uploaded }, "modified date is ${output.lastModified()}")
-        assertEquals("https://bunkr.si/f/clip.bin", asked.first().pageUrl)
+        assertEquals("https://bunkr.si/f/clip.bin", asked.first().extractor?.pageUrl)
         assertTrue(
             fileServer.requests.any { it.query == "token=new" && it.rangeStart > 0 }, "started over instead of resuming",
         )
+    }
+
+    /** An outage makes the queue fail one by one; with the network back it goes on by itself, attempts unspent. */
+    @Test
+    fun withoutANetworkDownloadsWaitForItAndResume() {
+        config.maxRetries = 0
+        FileHostRefresh.networkPollMs = 100
+        FileHostRefresh.online = { false }
+        FileHostRefresh.locate = { throw AssertionError("nothing to ask for without a network") }
+        val port = ServerSocket(0).use { it.localPort }
+        val ids = listOf("a.bin", "b.bin").map {
+            dm.startHttpDownload(FileHosts.task(file(it, "http://127.0.0.1:$port/$it"), dir.path))
+        }
+        assertTrue(waitFor(40_000) { ids.all { appDB.getById(it)?.status == RecordStatus.ERROR } }, "did not fail")
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0)
+        server.createContext("/") { ex ->
+            ex.sendResponseHeaders(200, data.size.toLong())
+            ex.responseBody.use { it.write(data) }
+        }
+        server.start()
+        try {
+            Thread.sleep(500)
+            assertTrue(ids.all { appDB.getById(it)?.status == RecordStatus.ERROR }, "went on without a network")
+            FileHostRefresh.online = { true }
+            assertTrue(waitFor(40_000) { ids.all { appDB.getById(it)?.status == RecordStatus.FINISHED } }, "did not resume")
+            remember()
+            assertArrayEquals(data, File(dir, "b.bin").readBytes())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun aRenewedDownloadGoesBeforeTheOnesWaiting() {
+        config.maxParallelDownloads = 1
+        val running = dm.startHttpDownload(httpTask()).also { remember() }
+        val waiting = dm.startHttpDownload(httpTask())
+        val expired = dm.startHttpDownload(FileHosts.task(file("e.bin", "$hangingBase/e"), dir.path), runNow = false)
+        FileHostRefresh.goOn(expired, RenewedLink("$hangingBase/new", null, null))
+        assertEquals(listOf(expired, waiting), queuedIds())
+        assertEquals("$hangingBase/new", taskDB.getHttpTask(expired)?.url)
+        assertTrue(running in activeSessions().keys)
     }
 
     @Test

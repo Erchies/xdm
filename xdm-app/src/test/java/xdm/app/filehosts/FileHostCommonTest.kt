@@ -228,6 +228,54 @@ class FileHostCommonTest {
         assertNull(FileHosts.hostOf(null))
     }
 
+    private fun captured(url: String, origin: String?, headers: Map<String, List<String>>? = null, extractor: ExtractorSource? = null) =
+        HttpDownloadTaskInfo(9, url, "video.mp4", false, "c=1", headers, origin, null, dir.path, 4, null, null, extractor = extractor)
+
+    @Test
+    fun knowsWhichBrowserDownloadsItCanRenew() {
+        val signed = "https://n1.cdn.test/storage/media/ab.mp4?n=video.mp4&token=old&ex=100"
+        assertTrue(FileHostRefresh.canRenew(captured(signed, "https://dl.bunkr.cr/")))
+        assertTrue(FileHostRefresh.canRenew(captured(signed, null, mapOf("referer" to listOf("https://dl.bunkrr.cr/")))))
+        assertTrue(FileHostRefresh.canRenew(captured("https://s.gofile.io/download/web/1/a.mp4", "https://gofile.io/d/abc123")))
+        assertTrue(FileHostRefresh.canRenew(captured("https://s1.erome.com/1/2/a.mp4", "https://www.erome.com/a/AbCd")))
+
+        assertFalse(FileHostRefresh.canRenew(captured(signed, "https://example.com/")), "another site's token and ex")
+        assertFalse(FileHostRefresh.canRenew(captured("https://n1.cdn.test/a.mp4", "https://dl.bunkr.cr/")), "not signed")
+        assertFalse(FileHostRefresh.canRenew(captured("https://s.gofile.io/download/web/1/a.mp4", "https://gofile.io/")), "no folder")
+        assertFalse(FileHostRefresh.canRenew(captured(signed, "https://dl.bunkr.cr/", extractor = ExtractorSource("yt-dlp", "https://x.test", emptyList()))))
+
+        val source = FileHosts.capturedFrom(captured("https://x.test/a", null), null, "https://gofile.io/", "https://gofile.io/d/abc123")
+        assertEquals("GoFile", FileHosts.hostOf(source))
+        assertEquals("https://gofile.io/d/abc123", source?.pageUrl)
+        assertNull(FileHosts.capturedFrom(captured("https://x.test/a", null), "https://example.com/", null))
+    }
+
+    @Test
+    fun anExpiredSignatureIsRenewedWithoutThePage() {
+        val sign = FakeHttp().on("GET", BunkrResolver.SIGN_API, 200, """{"token":"new+/=","ex":9000}""")
+        val options = FileHostOptions(retryBaseDelayMs = 0)
+        val task = captured("https://n1.cdn.test/storage/media/ab.mp4?n=my%20video.mp4&token=old&ex=100", "https://dl.bunkr.cr/")
+        val link = FileHostRefresh.renew(task, sign, options, now = 5000)!!
+        assertEquals("https://n1.cdn.test/storage/media/ab.mp4?n=my%20video.mp4&token=new%2B%2F%3D&ex=9000", link.url)
+        assertEquals("c=1", link.cookie)
+        assertEquals(listOf(BunkrResolver.SIGN_API + "?path=%2Fstorage%2Fmedia%2Fab.mp4"), sign.requests.map { it.url })
+
+        assertNull(FileHostRefresh.renew(task, FakeHttp().on("GET", BunkrResolver.SIGN_API, 200, "{}"), options, now = 5000))
+        assertNull(FileHostRefresh.renew(task, FakeHttp(), options, now = 5000))
+    }
+
+    /** The signature is still good, so something else is wrong: the file's page may name another server. */
+    @Test
+    fun aLinkThatFailsBeforeItExpiresIsLookedUpOnItsPage() {
+        val page = "<script>var jsCDN = \"https:\\/\\/n2.cdn.test\\/storage\\/media\\/ab.mp4\";</script>"
+        val http = FakeHttp().on("GET", BunkrResolver.SIGN_API, 200, """{"token":"new","ex":9000}""")
+            .on("GET", "https://bunkr.si/f/x", 200, page)
+        val source = FileHosts.sourceOf(file("ab.mp4"))
+        val task = captured("https://n1.cdn.test/storage/media/ab.mp4?token=old&ex=8000", null, extractor = source)
+        val link = FileHostRefresh.renew(task, http, FileHostOptions(retryBaseDelayMs = 0), now = 5000)!!
+        assertEquals("https://n2.cdn.test/storage/media/ab.mp4?token=new&ex=9000", link.url)
+    }
+
     @Test
     fun bunkrDownloadsOneFileAtATime() {
         val hosts = mapOf(1L to "Bunkr", 2L to "Bunkr", 3L to "GoFile", 4L to "GoFile", 5L to "")
@@ -257,6 +305,8 @@ class FileHostCommonTest {
         assertEquals("Two.mp4", FileHostRefresh.pickMatch(files, "two.mp4")?.name)
         assertNull(FileHostRefresh.pickMatch(files, "three.mp4"), "a file no longer listed is not guessed")
         assertEquals("one.mp4", FileHostRefresh.pickMatch(files.take(1), "renamed.mp4")?.name)
+        // The browser names files its own way; the path on the server is the same whatever the server and signature.
+        assertEquals("Two.mp4", FileHostRefresh.pickMatch(files, "other.mp4", "https://old.test/Two.mp4?token=t&ex=1")?.name)
 
         val asked = ArrayList<String>()
         val resolver = object : FileHostResolver {

@@ -9,9 +9,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The downloads that came from something clicked in the browser: a link, a video of the extension's list, a
- * magnet link. Only these open the progress and complete windows. Links pasted into XDM, batches (the
- * browser's "Download all" too), restarts and what was in the list before stay in the list, where "Show
- * progress" opens the window.
+ * magnet link. Only these open the progress and complete windows, and only for that click: resumed from the
+ * list they are quiet too ([isFirstStart]). Links pasted into XDM, batches (the browser's "Download all"
+ * too), restarts and what was in the list before stay in the list, where "Show progress" opens the window.
  *
  * What the browser sends is an offer first: the user may still cancel the dialog it opens. The download made
  * from it gets an id of its own, noted here as it is added ([startedFrom], [added]). Kept in a file, as a
@@ -19,13 +19,16 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object BrowserDownloads {
     const val FILE = "browser-downloads.txt"
+    private const val NEW = " new"
 
     /** Captured download and video ids, magnet links and fetched .torrent files, for this run. */
     private val offers = ConcurrentHashMap.newKeySet<Any>()
     private val starting = ThreadLocal.withInitial { false }
 
     private var loadedFrom: String? = null
-    private val ids = LinkedHashSet<Long>()
+
+    /** Each download, and whether it has yet to start for the first time. */
+    private val ids = LinkedHashMap<Long, Boolean>()
 
     /** The browser sent [key]. */
     fun offer(key: Any) {
@@ -56,17 +59,27 @@ object BrowserDownloads {
         return id in ids
     }
 
-    /** The download finished or was deleted. */
+    /** Whether download [id], starting now, was just clicked in the browser: true once, for its first start. */
+    @Synchronized
+    fun isFirstStart(id: Long): Boolean {
+        load()
+        if (ids[id] != true) return false
+        ids[id] = false
+        save()
+        return true
+    }
+
+    /** The download finished, was deleted, or was resumed from the list and is now one like any other. */
     @Synchronized
     fun remove(id: Long) {
         load()
-        if (ids.remove(id)) save()
+        if (ids.remove(id) != null) save()
     }
 
     @Synchronized
     private fun add(id: Long) {
         load()
-        if (ids.add(id)) save()
+        if (ids.put(id, true) != true) save()
     }
 
     private fun load() {
@@ -74,7 +87,9 @@ object BrowserDownloads {
         if (dir == loadedFrom) return
         ids.clear()
         try {
-            File(dir, FILE).takeIf { it.isFile }?.forEachLine { line -> line.trim().toLongOrNull()?.let(ids::add) }
+            File(dir, FILE).takeIf { it.isFile }?.forEachLine { line ->
+                line.trim().removeSuffix(NEW).toLongOrNull()?.let { ids[it] = line.trim().endsWith(NEW) }
+            }
         } catch (e: IOException) {
             Logger.error("XDM", "Could not read $FILE", e)
         }
@@ -84,7 +99,7 @@ object BrowserDownloads {
     private fun save() {
         val dir = AppContext.configDir
         try {
-            val temp = File(dir, "$FILE.tmp").apply { writeText(ids.joinToString("\n")) }
+            val temp = File(dir, "$FILE.tmp").apply { writeText(ids.entries.joinToString("\n") { (id, new) -> if (new) "$id$NEW" else "$id" }) }
             Files.move(temp.toPath(), File(dir, FILE).toPath(), StandardCopyOption.REPLACE_EXISTING)
         } catch (e: IOException) {
             // Only whether a window opens after a restart is lost.

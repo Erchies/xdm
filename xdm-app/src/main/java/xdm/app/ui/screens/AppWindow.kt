@@ -17,6 +17,7 @@ import xdm.app.ui.components.ExtensionUpdatePanel
 import xdm.app.ui.components.FilterState
 import xdm.app.ui.components.MainListViewFilter
 import xdm.app.ui.components.ModernListView
+import xdm.app.ui.components.TotalsBar
 import xdm.app.ui.components.UpdatePanel
 import xdm.app.update.UpdateChecker
 import xdm.app.utils.Browser
@@ -174,6 +175,7 @@ class AppWindow(image: Image, startHidden: Boolean = false) : JFrame(), ActionLi
         val panel = JPanel(BorderLayout(10.px, 0)).apply {
             add(toolbar.component, BorderLayout.NORTH)
             add(listContainer)
+            add(TotalsBar { listContainer.repaint() }, BorderLayout.SOUTH)
             border = ScaledEmptyBorder(7, 0, 0, 0)
             background = AppTheme.listBackground
         }

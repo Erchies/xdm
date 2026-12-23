@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import xdm.app.AppContext
 import xdm.app.I8N
+import xdm.app.filehosts.FileHosts
 import xdm.app.torrent.TorrentLaunch
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
@@ -406,8 +407,11 @@ object BrowserIntegration {
 
     private fun onDownloadMessage(context: RequestContext) {
         Logger.info("Received download message..")
-        decodeBody<ExtensionMessage>(context)?.let { CaptureHandler.toDownload(it) }?.let {
+        val msg = decodeBody<ExtensionMessage>(context) ?: return
+        CaptureHandler.toDownload(msg)?.let {
             BrowserDownloads.offer(it.id)
+            // Known only now: the page is what renews the link when it expires.
+            it.extractor = FileHosts.capturedFrom(it, msg.tabUrl, msg.referer)
             AppContext.app.addDownload(it)
         }
     }

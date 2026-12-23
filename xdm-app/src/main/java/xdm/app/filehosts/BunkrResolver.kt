@@ -148,17 +148,38 @@ class BunkrResolver(private val http: FileHostHttp, private val options: FileHos
         else "/storage/media/" + base.encodedPathSegments.last { it.isNotEmpty() }
 
         val response = try {
-            FileHostRequest.send(http, context, options, "GET", "$SIGN_API?path=${percentEncode(mediaPath)}", JSON_HEADERS)
+            requestSignature(mediaPath, context)
         } catch (e: FileHostException) {
             context.warn(e.message.orEmpty())
             return null
         }
-        val payload = json(response)
-        val token = payload.string("token")
-        val expires = payload.string("ex")
-        // Without a token the plain CDN link is still worth a try.
-        if (!response.isSuccess || token == null || expires == null) return cdn
+        // Without a signature the plain CDN link is still worth a try.
+        val (token, expires) = signature(response) ?: return cdn
         return base.newBuilder().addQueryParameter("token", token).addQueryParameter("ex", expires).build()
+    }
+
+    private fun requestSignature(mediaPath: String, context: FileHostContext) =
+        FileHostRequest.send(http, context, options, "GET", "$SIGN_API?path=${percentEncode(mediaPath)}", JSON_HEADERS)
+
+    /** The token and the time it expires. */
+    private fun signature(response: FileHostHttpResponse): Pair<String, String>? {
+        val payload = if (response.isSuccess) json(response) else null
+        return (payload.string("token") ?: return null) to (payload.string("ex") ?: return null)
+    }
+
+    /**
+     * [url], a CDN link whose signature ran out, signed again; null when it is none or the API refuses. It needs
+     * only the link, so it also works for a download that came from the browser, whose page is not known.
+     */
+    fun signAgain(url: String, context: FileHostContext): String? {
+        val link = url.toHttpUrlOrNull()?.takeIf { expiresAt(url) != null } ?: return null
+        val (token, expires) = try {
+            signature(requestSignature(link.encodedPath, context))
+        } catch (e: FileHostException) {
+            context.warn(e.message.orEmpty())
+            null
+        } ?: return null
+        return link.newBuilder().setQueryParameter("token", token).setQueryParameter("ex", expires).build().toString()
     }
 
     private fun unsignedUrl(fileId: String, context: FileHostContext): HttpUrl? {
@@ -229,6 +250,16 @@ class BunkrResolver(private val http: FileHostHttp, private val options: FileHos
 
         fun isBunkrLink(url: String): Boolean =
             FileHostLinks.parseUrl(url)?.let { hostPattern.containsMatchIn(it.host) && urlType(it) != null } ?: false
+
+        /** Whether [url] is of Bunkr's site, whatever the page; its files are on other domains. */
+        fun isBunkrSite(url: String?): Boolean =
+            url?.let(FileHostLinks::parseUrl)?.let { hostPattern.containsMatchIn(it.host) } ?: false
+
+        /** When the signature of CDN link [url] runs out (seconds since 1970), or null for a link without one. */
+        fun expiresAt(url: String): Long? {
+            val link = url.toHttpUrlOrNull() ?: return null
+            return if (link.queryParameter("token") == null) null else link.queryParameter("ex")?.toLongOrNull()
+        }
 
         private fun urlType(url: HttpUrl): String? {
             val segments = url.pathSegments.filter { it.isNotEmpty() }

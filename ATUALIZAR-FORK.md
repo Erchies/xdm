@@ -111,7 +111,7 @@ para `subhra74/xdm`: o instalador dele substitui o do fork.
 ### Onde podem aparecer conflitos
 
 Os arquivos que só existem no fork não entram em conflito: a pasta `filehosts/`, `BrowserDownloads.kt`,
-`CaptureAll.kt`, `update/ForkUpdater.kt`, `update/UpdateDialog.kt`, os testes deles, `fork-release.yml` e
+`CaptureAll.kt`, `DownloadStats.kt`, `ui/components/TotalsBar.kt`, `update/ForkUpdater.kt`, `update/UpdateDialog.kt`, os testes deles, `fork-release.yml` e
 este guia. Estes são do original e foram editados:
 
 | Arquivo | O que o fork acrescentou |
@@ -128,9 +128,10 @@ este guia. Estes são do original e foram editados:
 | `ui/screens/BatchUrlDialog.kt` | desvia links GoFile/Bunkr/Erome colados no lote |
 | `ui/screens/settings/BrowserMonitorPanel.kt` | a chave **Capturar todos os downloads** |
 | `ui/components/AppToolBar.kt` | o item no menu **+ Novo**; "Procurar atualizações" abre `UpdateDialog` |
-| `ui/components/UpdatePanel.kt`, `ui/screens/AppWindow.kt` | o aviso de versão nova abre `UpdateDialog` |
+| `ui/components/UpdatePanel.kt`, `ui/screens/AppWindow.kt` | o aviso de versão nova abre `UpdateDialog`; o rodapé `TotalsBar` |
+| `ui/components/DownloadRowPanel.kt` | a coluna de velocidade |
 | `utils/win/Win32Registry.kt` | leitura em HKLM (`getMachineString`) |
-| `lang/en.txt`, `lang/pt-br.txt` | chaves `FH_*`, `UPD_*` e `LBL_CAPTURE_ALL*`, no fim |
+| `lang/en.txt`, `lang/pt-br.txt` | chaves `FH_*`, `SB_*`, `UPD_*` e `LBL_CAPTURE_ALL*`, no fim |
 | `browser-extension/*/app.js` | `*` na lista de tipos quer dizer "tudo" |
 | `packaging/windows/xdm.wxs` | o valor `InstallPath`, que diz ao XDM que ele pode se atualizar |
 | `.github/workflows/pages.yml`, `stale.yml`, `binaries.yml` | só rodam no repositório original (o `binaries.yml`, também à mão) |
@@ -291,7 +292,7 @@ export PATH="$JAVA_HOME/bin:/c/Users/rafae/tools/apache-maven-3.9.16/bin:$PATH"
 1. Teste o que é do fork:
    ```bash
    mvn -pl xdm-app -am test -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false \
-     "-Dtest=xdm.app.filehosts.*Test,FileHost*Test,BrowserWindowsTest,ForkUpdaterTest,UpdateDialogTest,CaptureAllTest,LanguageFilesTest"
+     "-Dtest=xdm.app.filehosts.*Test,FileHost*Test,BrowserWindowsTest,ListTotalsTest,ForkUpdaterTest,UpdateDialogTest,CaptureAllTest,LanguageFilesTest"
    ```
    Depois de atualizar o XDM (passo 3), rode a suíte toda:
    ```bash
@@ -318,11 +319,18 @@ export PATH="$JAVA_HOME/bin:/c/Users/rafae/tools/apache-maven-3.9.16/bin:$PATH"
 
 ## Como o fork se comporta
 
-- **Janelas:** só o que foi clicado no navegador abre a janela de progresso e a de conclusão. Links colados,
-  lotes, reinícios e o "baixar tudo" da extensão ficam só na lista (`BrowserDownloads.kt`).
+- **Janelas:** só o que foi clicado no navegador abre a janela de progresso e a de conclusão, uma vez. Links
+  colados, lotes, reinícios, o "baixar tudo" da extensão e tudo o que é retomado pela lista ficam só na lista
+  (`BrowserDownloads.kt`).
+- **Velocidade e totais:** a coluna fica em `DownloadRowPanel.kt`, o rodapé em `TotalsBar.kt`, e os números vêm
+  de `DownloadStats.kt`. Sem dados por 3 segundos, a velocidade vira zero.
 - **Links que expiram:** quando um download de GoFile, Bunkr ou Erome falha, o XDM pede um link novo à página
   de origem e continua de onde parou: até 5 tentativas, esperando 5 s, 15 s, 45 s, 2 min e 5 min
-  (`FileHostRefresh`, em `FileHosts.kt`). O arquivo é reencontrado pelo nome.
+  (`FileHostRefresh`, em `FileHosts.kt`). O renovado volta para a frente da fila: um link do Bunkr vale só
+  2 horas. Vale também para o que veio do navegador: a página é anotada na captura e, no Bunkr, basta o próprio
+  link, que é assinado de novo (`signAgain`). "Renovar link" faz o mesmo na hora, e só abre a janela manual se o
+  site não der um link.
+- **Sem internet:** esses downloads esperam a rede voltar e retomam sozinhos, sem gastar tentativa.
 - **Bunkr:** um download por vez, mesmo com o limite geral maior.
 - **Repetidos:** o que já está na pasta ou na lista é pulado, com aviso no quadro de mensagens.
 
@@ -336,7 +344,8 @@ export PATH="$JAVA_HOME/bin:/c/Users/rafae/tools/apache-maven-3.9.16/bin:$PATH"
 | Bunkr: "Nenhum arquivo encontrado" | classes do link mudaram | `itemLinks` |
 | Bunkr: só a primeira página do álbum | paginação mudou | `pageCount` |
 | Bunkr: "Não foi possível obter o link de download" | `jsCDN`, `data-file-id` ou a API mudou | `pageVariables`, `fileId`, `DOWNLOAD_API` |
-| Bunkr: lista, mas o download dá 403 | `Referer` ou assinatura mudou | `DOWNLOAD_REFERER`, `SIGN_API` |
+| Bunkr: lista, mas **todo** download dá 403 | `Referer` ou assinatura mudou | `DOWNLOAD_REFERER`, `SIGN_API` |
+| Bunkr: só alguns arquivos dão 403, 502 ou 503, sempre os mesmos | o servidor do Bunkr não os entrega; o botão do site leva ao mesmo endereço | nada no código: tente mais tarde |
 | Bunkr: nomes estranhos | classes do `<h1>` mudaram | `itemFileName` |
 | Bunkr: "Não foi possível carregar ... (HTTP 403)" | domínio alternativo mudou | `FALLBACK_DOMAIN` |
 | Bunkr: data do arquivo é a hora do download | classe `theDate` ou formato da data mudou | `itemDates`, `dateFormats` |

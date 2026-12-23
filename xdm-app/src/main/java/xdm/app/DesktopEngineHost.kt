@@ -64,7 +64,7 @@ object DesktopUiSink : UiSink {
     /** A download session starts: the last one's bar and table are not shown again. */
     override fun showProgress(id: Long, fileName: String) {
         app.forgetProgress(id)
-        app.showProgressWindow(id, fileName, onlyIfOpen = id !in BrowserDownloads)
+        app.showProgressWindow(id, fileName, onlyIfOpen = !BrowserDownloads.isFirstStart(id))
     }
 
     /**
@@ -72,6 +72,7 @@ object DesktopUiSink : UiSink {
      * A window paused by its own Pause button stays open with Resume ([IAppInstance.progressSessionEnded]).
      */
     override fun hideProgress(id: Long) {
+        DownloadStats.remove(id)
         app.forgetProgress(id)
         app.progressSessionEnded(id)
     }
@@ -79,7 +80,10 @@ object DesktopUiSink : UiSink {
     override fun progress(
         id: Long, fileName: String?, downloaded: Long, size: Long, speed: Float, eta: Long, progress: Int,
         segments: Collection<SegmentProgress>, slots: List<SlotProgress>, files: BatchFileCounts?,
-    ) = app.updateProgressWindow(id, fileName, downloaded, size, speed, eta, progress, segments, slots, files)
+    ) {
+        DownloadStats.update(id, speed, downloaded)
+        app.updateProgressWindow(id, fileName, downloaded, size, speed, eta, progress, segments, slots, files)
+    }
 
     override fun moveProgress(id: Long, phase: MovePhase, progress: Int) = app.updateMoveProgress(id, phase, progress)
 
@@ -92,6 +96,7 @@ object DesktopUiSink : UiSink {
     }
 
     override fun downloadFailed(id: Long, error: DownloadError) {
+        DownloadStats.remove(id)
         // A Video download whose links expired gets new ones from yt-dlp and resumes; the error is
         // shown only if that fails.
         if (YtDlpRefresh.tryHandle(id, error) { app.showProgressError(id, it) }) return

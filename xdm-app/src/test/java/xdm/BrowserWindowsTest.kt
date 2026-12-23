@@ -136,7 +136,7 @@ class BrowserWindowsTest : DownloadManagerTestBase() {
     }
 
     @Test
-    fun resumingFollowsWhereTheDownloadCameFrom() {
+    fun resumingOpensNoWindowWhereverItCameFrom() {
         val pasted = added { dm.startHttpDownload(task()) }.single()
         val clicked = task().also { BrowserDownloads.offer(it.id) }
         val browser = added { BrowserDownloads.startedFrom(clicked.id) { dm.startHttpDownload(clicked) } }.single()
@@ -150,7 +150,7 @@ class BrowserWindowsTest : DownloadManagerTestBase() {
             assertTrue(waitFor { id in activeSessions().keys })
         }
         remember()
-        assertEquals(listOf("progress" to browser), opened.toList())
+        assertEquals(emptyList<Pair<String, Long>>(), opened.toList())
     }
 
     @Test
@@ -158,7 +158,7 @@ class BrowserWindowsTest : DownloadManagerTestBase() {
         BrowserDownloads.offer(11L)
         BrowserDownloads.startedFrom(11L) { BrowserDownloads.added(12) }
         BrowserDownloads.added(13)
-        assertEquals("12", File(dir, BrowserDownloads.FILE).readText())
+        assertEquals("12 new", File(dir, BrowserDownloads.FILE).readText())
 
         // Another data folder, then back: read from the file again, as after a restart.
         AppContext.configDir = File(dir, "other").apply { mkdirs() }.path
@@ -167,6 +167,10 @@ class BrowserWindowsTest : DownloadManagerTestBase() {
         assertTrue(12L in BrowserDownloads)
         assertFalse(13L in BrowserDownloads)
 
+        assertFalse(BrowserDownloads.isFirstStart(13))
+        assertTrue(BrowserDownloads.isFirstStart(12), "waited in the queue until now")
+        assertFalse(BrowserDownloads.isFirstStart(12))
+        assertEquals("12", File(dir, BrowserDownloads.FILE).readText(), "as older versions wrote it: they had started")
         BrowserDownloads.remove(12)
         assertFalse(12L in BrowserDownloads)
     }

@@ -1,6 +1,7 @@
 package xdm.app.ui.components
 
 import xdm.app.AppContext
+import xdm.app.DownloadStats
 import xdm.app.I8N.text
 import xdm.app.ui.screens.moveText
 import xdm.app.ui.screens.retryAtText
@@ -47,6 +48,7 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
     val iconBadge: JPanel
     private val lblInfo: JLabel
     private val lblProgress: StatusLabel
+    private val lblSpeed: JLabel
     private val prg: JProgressBar
     private val gap = "  -  "
     private val btnOpenFolder: JButton
@@ -140,13 +142,21 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
 
         val p1 = JPanel(BorderLayout(0, 0))
         // Transparent so a row background painted by [root] (Classic's selection wash) shows through.
-        val panDetails = JPanel(BorderLayout()).apply { isOpaque = false }
+        // Never narrower than STATUS_WIDTH, so the bars and the speeds left of them line up from row to row.
+        val panDetails = object : JPanel(BorderLayout()) {
+            override fun getPreferredSize() = super.getPreferredSize().apply { width = maxOf(width, STATUS_WIDTH.px) }
+        }
+        panDetails.isOpaque = false
         panDetails.border = ScaledEmptyBorder(0, 0, 0, 10)
         prg = JProgressBar()
         prg.preferredSize = scaledSize(60, 10)
         prg.alignmentY = Component.TOP_ALIGNMENT
         lblProgress = StatusLabel(lblTitle.font.deriveFont(12.0f.px))
-        panDetails.add(lblProgress)
+        // At its own width: a pill must not stretch over the column.
+        panDetails.add(JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(lblProgress, BorderLayout.WEST)
+        })
         panDetails.add(prg, BorderLayout.SOUTH)
         prg.border = ScaledEmptyBorder(0, 0, 5, 0)
 
@@ -184,6 +194,11 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
 
         p1.add(buttonContainer, BorderLayout.EAST)
         p1.add(panDetails)
+        lblSpeed = JLabel("", SwingConstants.RIGHT)
+        lblSpeed.font = lblTitle.font.deriveFont(12.0f.px)
+        lblSpeed.border = ScaledEmptyBorder(0, 0, 0, 24)
+        lblSpeed.preferredSize = Dimension(SPEED_WIDTH.px, 0)
+        p1.add(lblSpeed, BorderLayout.WEST)
         p1.isOpaque = false
 
         root.add(p4, BorderLayout.WEST)
@@ -236,9 +251,6 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
             text.append(gap).append(retryAtText(ent.retryAt))
             return text.toString()
         }
-        if (ent.speed > 0 && ent.status == RecordStatus.DOWNLOADING) {
-            text.append(" (").append(formatSize(ent.speed.toDouble())).append("/s)")
-        }
         if (ent.eta > 0 && ent.status == RecordStatus.DOWNLOADING) {
             text.append(gap).append(toLongEta(ent.eta)).append(" left")
         }
@@ -253,6 +265,7 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
             ent.status == RecordStatus.ERROR -> StatusPill.FAILED
             else -> null
         }
+        lblSpeed.text = if (ent.status == RecordStatus.DOWNLOADING) TotalsBar.speedText(DownloadStats.speedOf(ent.id)) else ""
         buttonContainer.isVisible = showButtons
         btnOpenFolder.isVisible = ent.status == RecordStatus.FINISHED
         openFolderGap.isVisible = btnOpenFolder.isVisible
@@ -340,6 +353,11 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
 
     fun tileIcon(glyph: RemixIcon, color: Color): Icon =
         iconCache.getOrPut("${glyph.name}:${color.rgb}") { createIcon(glyph, 16, color) }
+
+    private companion object {
+        const val SPEED_WIDTH = 110
+        const val STATUS_WIDTH = 150
+    }
 
     private enum class StatusPill { PAUSED, FAILED, SEEDING }
 
