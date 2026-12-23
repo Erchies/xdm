@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import xdm.DownloadManagerTestBase
 import xdm.app.filehosts.loadEnglish
 import java.io.File
@@ -98,6 +100,18 @@ class ForkUpdaterTest : DownloadManagerTestBase() {
         assertTrue(ForkUpdater.SCRIPT.all { it.code < 128 }, "cmd reads it in the console's code page")
         assertTrue("/wait" in lines[1] && "/passive" in lines[1], lines[1])
         assertEquals("start \"\" \"%XDM_LAUNCHER%\"", lines[2])
+    }
+
+    /** Throws if the script did not run; programs that end at once stand in for Windows Installer and XDM. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun handsOverToTheInstallerFromAFolderWithAnyName() {
+        val system = File(System.getenv("SystemRoot"), "System32")
+        val folder = File(dir, "João & Cia (1)").apply { mkdirs() }
+        val msi = File(folder, "xdm.msi").apply { writeText("x") }
+        // whoami refuses the installer's arguments and exits; the script then goes on to the "launcher".
+        ForkUpdater.install(msi, Installation(File(system, "whoami.exe"), perUser = true), File(system, "whoami.exe"))
+        assertEquals(ForkUpdater.SCRIPT, File(folder, "install.cmd").readText())
     }
 
     @Test

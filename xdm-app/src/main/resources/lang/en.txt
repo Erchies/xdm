@@ -836,6 +836,7 @@ UPD_RETRY=Try again
 UPD_DOWNLOADING=Downloading XDM %s…
 UPD_PROGRESS=%s of %s
 UPD_FAILED=The update could not be completed: %s
+UPD_ERR_START=The installer could not be started.
 UPD_ERR_HTTP=The server answered HTTP %d.
 UPD_ERR_FILE=The downloaded file is not the one that was published. Nothing was installed.
 LBL_CAPTURE_ALL=Capture every download

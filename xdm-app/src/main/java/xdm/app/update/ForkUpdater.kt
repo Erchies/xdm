@@ -20,6 +20,7 @@ import xdm.core.util.Logger
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /** A release of this fork with an installer for this computer. */
 data class ForkRelease(
@@ -156,8 +157,9 @@ object ForkUpdater {
     }
 
     /**
-     * Starts the installer for [msi] and returns; the caller then exits. The script is not a child XDM takes
-     * down with it: the launcher's job lets processes started by XDM go on (SILENT_BREAKAWAY_OK).
+     * Starts the installer for [msi]; the caller then exits. Throws when it could not be started. The script is
+     * not a child XDM takes down with it: the launcher's job lets processes started by XDM go on
+     * (SILENT_BREAKAWAY_OK).
      */
     fun install(
         msi: File, target: Installation, installer: File = File(System.getenv("SystemRoot") ?: "C:\\Windows", "System32\\msiexec.exe"),
@@ -165,8 +167,9 @@ object ForkUpdater {
         val dir = msi.absoluteFile.parentFile
         File(dir, SCRIPT_NAME).writeText(SCRIPT, Charsets.US_ASCII)
         Logger.info("UPDATE", "Installing ${msi.name} (${if (target.perUser) "this user" else "all users"})")
-        // By its bare name, from its own folder: cmd misreads some characters in a path after /c.
-        ProcessBuilder("cmd.exe", "/d", "/c", SCRIPT_NAME).directory(dir)
+        // From its own folder: cmd misreads some characters in a full path after /c. With ".\", as a Windows
+        // setting (NoDefaultCurrentDirectoryInExePath) stops cmd from finding a bare name there.
+        val process = ProcessBuilder("cmd.exe", "/d", "/c", ".\\$SCRIPT_NAME").directory(dir)
             .redirectInput(ProcessBuilder.Redirect.from(File("NUL")))
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -181,9 +184,16 @@ object ForkUpdater {
                     )
                 )
             }.start()
+        // It waits for the installer, so ending at once with an error means that never started. XDM must not
+        // exit then: nothing would open it again.
+        if (process.waitFor(START_CHECK_MS, TimeUnit.MILLISECONDS) && process.exitValue() != 0) {
+            Logger.error("UPDATE", "The install script ended with ${process.exitValue()}")
+            throw IOException(text("UPD_ERR_START"))
+        }
     }
 
     private const val SCRIPT_NAME = "install.cmd"
+    private const val START_CHECK_MS = 1500L
 
     private fun client(timeoutSeconds: Int) = AppContext.config.let {
         HttpClientImpl(1, it.toProxy(), readTimeoutSeconds = timeoutSeconds, proxyUser = it.proxyUser, proxyPassword = it.proxyPass)

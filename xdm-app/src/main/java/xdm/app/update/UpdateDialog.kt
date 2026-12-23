@@ -167,23 +167,16 @@ class UpdateDialog internal constructor(owner: Window?, private val current: Str
         showBusy(text("UPD_DOWNLOADING").format(release.version))
         var shown = 0L
         background({ update(release, installation) }, {
-            ForkUpdater.download(release, isCancelled = { cancelled }) { bytes ->
+            val msi = ForkUpdater.download(release, isCancelled = { cancelled }) { bytes ->
                 val now = System.currentTimeMillis()
                 if (now - shown >= PROGRESS_MS) {
                     shown = now
                     SwingUtilities.invokeLater { if (!cancelled) showDownloading(bytes, release.size) }
                 }
             }
-        }) { msi ->
-            if (msi == null) return@background
-            try {
-                ForkUpdater.install(msi, installation)
-            } catch (e: java.io.IOException) {
-                showFailed(e) { update(release, installation) }
-                return@background
-            }
-            AppExit.exit()
-        }
+            if (msi != null) ForkUpdater.install(msi, installation)
+            msi != null
+        }) { started -> if (started) AppExit.exit() }
     }
 
     companion object {
