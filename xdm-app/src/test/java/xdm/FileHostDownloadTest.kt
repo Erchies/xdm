@@ -12,7 +12,6 @@ import xdm.app.filehosts.FileHostClient
 import xdm.app.filehosts.FileHostException
 import xdm.app.filehosts.FileHostNetworkException
 import xdm.app.filehosts.FileHostRefresh
-import xdm.app.filehosts.FileHostSettings
 import xdm.app.filehosts.FileHosts
 import xdm.app.filehosts.ResolvedFile
 import xdm.core.downloaders.ExtractorSource
@@ -116,16 +115,6 @@ class FileHostDownloadTest : DownloadManagerTestBase() {
             assertThrows(FileHostNetworkException::class.java) { client.send("GET", "http://127.0.0.1:1/", emptyMap(), null) }
             assertThrows(FileHostException::class.java) { client.send("GET", "not a url", emptyMap(), null) }
         }
-    }
-
-    @Test
-    fun onlyHostDownloadsAreQuietAndOnlyWhenAsked() {
-        val album = dm.startHttpDownload(FileHosts.task(file("a.bin", "$hangingBase/a"), dir.path), runNow = false)
-        val ordinary = dm.startHttpDownload(httpTask(), runNow = false)
-        assertFalse(FileHosts.isQuiet(album), "XDM's own window setting decides by default")
-        FileHostSettings(quiet = true).save(dir.path)
-        assertTrue(FileHosts.isQuiet(album))
-        assertFalse(FileHosts.isQuiet(ordinary))
     }
 
     @Test

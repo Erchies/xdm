@@ -61,7 +61,7 @@ object DesktopUiSink : UiSink {
     /** A download session starts: the last one's bar and table are not shown again. */
     override fun showProgress(id: Long, fileName: String) {
         app.forgetProgress(id)
-        if (FileHosts.isQuiet(id)) return
+        if (id in QuietDownloads) return
         app.showProgressWindow(id, fileName)
     }
 
@@ -101,11 +101,11 @@ object DesktopUiSink : UiSink {
         app.showSpaceWarning(folder, needed, free, isTempFolder)
 
     override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long) {
-        if (!FileHosts.isQuiet(id)) app.showDownloadCompleteWindow(id, folder, fileName, fileSize)
+        if (id !in QuietDownloads) app.showDownloadCompleteWindow(id, folder, fileName, fileSize)
     }
 
     override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long, note: AssemblyNote?, noteDetail: String?) {
-        if (!FileHosts.isQuiet(id)) app.showDownloadCompleteWindow(id, folder, fileName, fileSize, note?.let { noteText(it, noteDetail) })
+        if (id !in QuietDownloads) app.showDownloadCompleteWindow(id, folder, fileName, fileSize, note?.let { noteText(it, noteDetail) })
     }
 
     /** The one line the download-complete window shows for a download saved another way than the usual remux. */
@@ -149,6 +149,7 @@ object DesktopPlatformHooks : PlatformHooks {
     override fun downloadFinished(id: Long, path: String, type: DownloadType) {
         if (type == DownloadType.Http) FileHosts.applyFileDate(id, path)
         FileHosts.forget(id)
+        QuietDownloads.remove(id)
         downloadFinished(path, type)
     }
 
@@ -180,6 +181,7 @@ object DesktopPlatformHooks : PlatformHooks {
 
     override fun downloadDeleted(id: Long) {
         FileHosts.forget(id)
+        QuietDownloads.remove(id)
         if (AppContext.hasScheduler && AppContext.scheduler.contains(id)) {
             AppContext.scheduler.removeEntry(id)
         }

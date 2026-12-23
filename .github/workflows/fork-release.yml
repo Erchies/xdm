@@ -1,0 +1,123 @@
+name: Publish fork build
+
+# Builds the Windows installer on every push to master and publishes it as a GitHub release, which is what
+# "Check for update" inside XDM looks for (xdm.app.update.ForkUpdater).
+#
+# Versions are a.b.<upstream patch * 100 + revision>: 9.0.1302 is the second revision of this fork on
+# upstream's 9.0.13. Three numbers, because Windows Installer compares no more. app-version.json holds the
+# lowest one to use; here it moves past the releases already published.
+
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 25 for Maven
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # The root pom selects the compiler via maven-toolchains-plugin (packaging/toolchains.sample.xml).
+      - name: Write Maven toolchains.xml
+        shell: bash
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/toolchains.xml <<XML
+          <toolchains>
+            <toolchain>
+              <type>jdk</type>
+              <provides><version>25</version></provides>
+              <configuration><jdkHome>$(cygpath -m "$JAVA_HOME")</jdkHome></configuration>
+            </toolchain>
+          </toolchains>
+          XML
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        run: |
+          $file = 'xdm-app/src/main/resources/app-version.json'
+          $text = Get-Content $file -Raw
+          if ($text -notmatch '"currentVersion"\s*:\s*"(\d+\.\d+)\.(\d+)"') { throw "No a.b.c currentVersion in $file" }
+          $base = $Matches[1]; $patch = [int]$Matches[2]
+          $upstream = [math]::Floor($patch / 100)
+          $used = @(git tag --list "v$base.$upstream??" | ForEach-Object { [int]($_ -split '\.')[-1] })
+          $next = [math]::Max($patch, (($used + 0) | Measure-Object -Maximum).Maximum + 1)
+          if ([math]::Floor($next / 100) -ne $upstream) { throw "No revisions left for $base.$upstream" }
+          $version = "$base.$next"
+          $text = $text -replace '("currentVersion"\s*:\s*)"[^"]*"', "`$1`"$version`""
+          [IO.File]::WriteAllText((Resolve-Path $file), $text)
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Building version $version"
+
+      - name: Test what this fork adds
+        shell: bash
+        run: >
+          mvn -B -q -pl xdm-app -am test -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false
+          "-Dtest=xdm.app.filehosts.*Test,FileHost*Test,QuietBatchTest,ForkUpdaterTest,CaptureAllTest,LanguageFilesTest"
+
+      - name: Build jar
+        shell: bash
+        run: mvn -B -q -pl xdm-app -am package
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # -AcceptWixEula accepts the WiX 7 OSMF EULA (https://wixtoolset.org/osmf/) for this runner.
+      - name: Pinned Liberica JDK and WiX
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\setup-windows.ps1 `
+            -Arch x64 -InstallJdk -InstallWix -AcceptWixEula
+          if ($LASTEXITCODE -ne 0) { throw 'setup-windows.ps1 failed' }
+          "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+
+      - name: Build the installer
+        id: msi
+        shell: pwsh
+        run: |
+          $env:JAVA_HOME = ''
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build-bundle.ps1 -Type msi -Arch x64 -SkipBuild
+          if ($LASTEXITCODE -ne 0) { throw 'build-bundle.ps1 failed' }
+          $msi = "build/dist/windows-x64/xdm-${{ steps.version.outputs.version }}-x64.msi"
+          if (-not (Test-Path $msi)) { throw "$msi was not built" }
+          "path=$msi" >> $env:GITHUB_OUTPUT
+
+      - name: Write the release notes
+        shell: pwsh
+        run: |
+          # The commits since the last release of this version of XDM; upstream's own are not listed.
+          $previous = git describe --tags --abbrev=0 --match 'v9.*' HEAD 2>$null
+          $log = if ($previous) { git log --no-merges --pretty=format:'- %s' "$previous..HEAD" }
+                 else { git log --no-merges --pretty=format:'- %s' -n 10 }
+          if (-not $log) { $log = '- ' + (git log -1 --pretty=format:'%s') }
+          Set-Content -Path notes.md -Value $log -Encoding utf8
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          gh release create "v$version" "${{ steps.msi.outputs.path }}" `
+            --target $env:GITHUB_SHA --title "XDM fork $version" --notes-file notes.md --latest
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

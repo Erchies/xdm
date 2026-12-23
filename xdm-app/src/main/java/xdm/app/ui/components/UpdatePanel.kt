@@ -1,22 +1,21 @@
 package xdm.app.ui.components
 
+import xdm.app.I8N
+import xdm.app.update.UpdateDialog
 import xdm.app.utils.RemixIcon
-import xdm.app.utils.openInDefaultBrowser
+import xdm.app.utils.shownWindow
 
 /**
  * A slim banner shown at the bottom of the main window when a newer release is
- * available. Hidden by default; [showUpdate] makes it visible and wires the
- * button to open the download page. Must be mutated on the EDT.
+ * available. Hidden by default; [showUpdate] makes it visible. Its button opens [UpdateDialog],
+ * which installs the release. Must be mutated on the EDT.
  */
 class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_UPDATE_DISMISS") {
 
-    private var downloadUrl: String = ""
-
     init {
         actionButton.apply {
-            text = "Update"
-            toolTipText = "Open the XDM downloads page"
-            addActionListener { openDownloadPage() }
+            text = I8N.text("UPD_BTN")
+            addActionListener { UpdateDialog.open(shownWindow(this)) }
         }
         badgeLabel.apply {
             text = "Pre-release"
@@ -25,19 +24,12 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
     }
 
     /**
-     * Shows the banner with a message referencing [version] and remembers [url]; a [preRelease]
-     * version also gets the "Pre-release" badge.
+     * Shows the banner with a message referencing [version]; a [preRelease] version also gets the
+     * "Pre-release" badge.
      */
-    fun showUpdate(version: String, url: String, preRelease: Boolean) {
-        downloadUrl = url
-        messageLabel.text = if (preRelease) "A new pre-release version ($version) of XDM is available."
-        else "A new version ($version) of XDM is available."
+    fun showUpdate(version: String, preRelease: Boolean) {
+        messageLabel.text = I8N.text("UPD_BANNER").format(version)
         badgeLabel.isVisible = preRelease
         setShown(true)
-    }
-
-    private fun openDownloadPage() {
-        if (downloadUrl.isBlank()) return
-        openInDefaultBrowser(downloadUrl)
     }
 }

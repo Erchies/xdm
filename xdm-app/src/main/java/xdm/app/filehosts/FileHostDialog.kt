@@ -2,6 +2,7 @@ package xdm.app.filehosts
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.QuietDownloads
 import xdm.app.resolvedNoneFolder
 import xdm.app.ui.components.CappedComboBox
 import xdm.app.ui.components.MessageBox
@@ -68,7 +69,6 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
     private val txtInclude = JTextField(settings.include, 20)
     private val txtIgnore = JTextField(settings.ignore, 20)
     private val chkCleanName = JCheckBox(text("FH_BK_CLEAN_NAME"), settings.bunkrCleanName)
-    private val chkQuiet = JCheckBox(text("FH_QUIET"), settings.quiet)
     private val pnlOptions = JPanel(GridBagLayout()).apply { isVisible = false }
 
     private val tableModel = FileTableModel()
@@ -184,7 +184,6 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
         option(2, "FH_INCLUDE", txtInclude)
         option(3, "FH_IGNORE", txtIgnore)
         pnlOptions.add(chkCleanName, cell(1, 4))
-        pnlOptions.add(chkQuiet, cell(1, 5, bottom = 4))
         pnlOptions.toolTipText = text("FH_OPTIONS_HINT")
 
         return JPanel(GridBagLayout()).apply {
@@ -270,7 +269,6 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
         include = txtInclude.text.trim(),
         ignore = txtIgnore.text.trim(),
         bunkrCleanName = chkCleanName.isSelected,
-        quiet = chkQuiet.isSelected,
     )
 
     /** Lists the pasted links in the background; [thenDownload] (start now or not) takes everything found. */
@@ -378,7 +376,7 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
             // Never listed, or other links by now: list them and take everything found.
             listed == null || listed.first != currentLinks() -> list(thenDownload = now)
             // Same links, other options: list again, but the choice of files is made on the new list.
-            listed.second.copy(quiet = chkQuiet.isSelected) != currentSettings() -> list(thenDownload = null)
+            listed.second != currentSettings() -> list(thenDownload = null)
             else -> add(rows.filter { it.selected }.map { it.file }, now)
         }
     }
@@ -386,7 +384,6 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
     private fun add(files: List<ResolvedFile>, now: Boolean) {
         val location = cmbSaveIn.selectedItem?.toString() ?: AppContext.config.resolvedNoneFolder
         if (folderHandPicked) rememberHandPickedFolder(location, underNone = true)
-        currentSettings().save(AppContext.configDir)
         adding = true
         updateButtons()
         // Hundreds of files each write their own record: not on the EDT.
@@ -401,7 +398,10 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
                         SwingUtilities.invokeLater { log(FileHostLogLevel.WARNING, text("FH_SKIPPED").format(File(folder, file.name))) }
                         continue
                     }
-                    AppContext.downloader.startHttpDownload(FileHosts.task(file, folder), now)
+                    val task = FileHosts.task(file, folder)
+                    // An album would open one window per file.
+                    if (files.size > 1) QuietDownloads.add(listOf(task.id))
+                    AppContext.downloader.startHttpDownload(task, now)
                     added++
                 } catch (e: Exception) {
                     Logger.error("filehosts", "Could not add ${file.name}", e)

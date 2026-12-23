@@ -7,7 +7,7 @@ import xdm.app.filehosts.FileHostDialog
 import xdm.app.ui.screens.AboutDialog
 import xdm.app.ui.screens.SettingsWindow
 import xdm.app.utils.RemixIcon
-import xdm.app.update.UpdateChecker
+import xdm.app.update.UpdateDialog
 import xdm.app.utils.SingleWindows
 import xdm.app.utils.WEBSITE_HELP_URL
 import xdm.app.utils.WEBSITE_URL
@@ -236,8 +236,7 @@ class AppToolBar(
                 }
 
                 "MENU_UPDATE" -> {
-                    // This fork's own releases: upstream's page compares with, and offers, upstream's installer.
-                    openInDefaultBrowser(UpdateChecker.loadConfig()?.downloadUrl ?: "$WEBSITE_URL/download/")
+                    UpdateDialog.open(shownWindow(toolbar))
                 }
 
                 "MENU_HELP_SUP" -> {

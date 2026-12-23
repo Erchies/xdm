@@ -33,6 +33,9 @@ internal object Win32Registry {
      */
     internal val HKEY_CURRENT_USER = MemorySegment.ofAddress(0x80000001L)
 
+    /** Only ever read ([getMachineString]). */
+    private val HKEY_LOCAL_MACHINE = MemorySegment.ofAddress(0x80000002L)
+
     private const val ERROR_SUCCESS = 0
     private const val ERROR_FILE_NOT_FOUND = 2
 
@@ -125,12 +128,18 @@ internal object Win32Registry {
     fun setBinary(path: String, valueName: String, data: ByteArray): Boolean =
         set(path, valueName, REG_BINARY) { allocateFrom(JAVA_BYTE, *data) }
 
+    /** As [getString], from HKEY_LOCAL_MACHINE: what an installation for all users wrote. */
+    fun getMachineString(path: String, valueName: String): String? =
+        query(path, valueName, HKEY_LOCAL_MACHINE) { buffer, size -> decodeWide(buffer, size) }
+
     /** Opens [path] and reads [valueName], handing the filled buffer and its byte count to [decode]. */
-    private fun <T> query(path: String, valueName: String, decode: (MemorySegment, Int) -> T): T? = runCatching {
+    private fun <T> query(
+        path: String, valueName: String, root: MemorySegment = HKEY_CURRENT_USER, decode: (MemorySegment, Int) -> T,
+    ): T? = runCatching {
         Arena.ofConfined().use { arena ->
             val keyOut = arena.allocate(ADDRESS)
             val open = regOpenKeyEx.invoke(
-                HKEY_CURRENT_USER, arena.wide(path), 0, KEY_READ, keyOut
+                root, arena.wide(path), 0, KEY_READ, keyOut
             ) as Int
             if (open != ERROR_SUCCESS) {
                 if (open != ERROR_FILE_NOT_FOUND) log("RegOpenKeyExW", path, open)

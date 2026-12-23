@@ -934,6 +934,7 @@ internal class PlaylistPanel(
                     val name = unique(videoName(info, choice, row.entry.index, names[row], number), used)
                     val task = YtDlpTasks.build(info, choice, SaveAs(name, folder, category, segments, temp), sizes)
                     if (cancelled.get()) break
+                    if (chosen.size > 1) xdm.app.QuietDownloads.add(listOf(task.id))
                     SwingUtilities.invokeAndWait { YtDlpTasks.start(task) }
                     row.added = true
                 } catch (e: Exception) {

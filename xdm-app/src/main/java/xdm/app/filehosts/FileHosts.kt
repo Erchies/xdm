@@ -91,9 +91,6 @@ object FileHosts {
     private fun hostOfDownload(id: Long): String =
         hosts.getOrPut(id) { hostOf(AppContext.taskInfoDB.getHttpTask(id)?.extractor).orEmpty() }
 
-    /** Whether download [id] opens no progress or complete window: an album would open one per file. */
-    fun isQuiet(id: Long): Boolean = hostOfDownload(id).isNotEmpty() && FileHostSettings.load(AppContext.configDir).quiet
-
     /** Whether queued download [id] may start while [active] run: false while its host is busy with another. */
     fun mayStart(id: Long, active: Set<Long>): Boolean = mayStart(id, active, ::hostOfDownload)
 
@@ -119,8 +116,6 @@ data class FileHostSettings(
     val include: String = "",
     val ignore: String = "",
     val bunkrCleanName: Boolean = false,
-    /** Host downloads open no windows of their own; they are in the list like any other. */
-    val quiet: Boolean = false,
 ) {
     /** [filters] off lists everything: a file already chosen must not be hidden by a filter changed since. */
     fun toOptions(filters: Boolean = true) = FileHostOptions(
@@ -140,7 +135,6 @@ data class FileHostSettings(
             setProperty("include", include)
             setProperty("ignore", ignore)
             setProperty("bunkrCleanName", bunkrCleanName.toString())
-            setProperty("quiet", quiet.toString())
         }
         try {
             val target = File(configDir, FILE)
@@ -170,7 +164,6 @@ data class FileHostSettings(
                 include = string("include"),
                 ignore = string("ignore"),
                 bunkrCleanName = string("bunkrCleanName") == "true",
-                quiet = string("quiet") == "true",
             )
         }
     }

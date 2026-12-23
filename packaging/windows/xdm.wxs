@@ -333,6 +333,8 @@
              old version first (§5.1); kept for a 9.0.1 shortcut left behind by an earlier upgrade. -->
         <RemoveFile Id="OldStartMenuShortcut" Name="Xtreme Download Manager.lnk" On="install" />
         <RegistryValue Root="HKMU" Key="Software\XDM" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        <!-- Lets the app tell the installed copy, which can update itself, from an unpacked one (ForkUpdater.kt). -->
+        <RegistryValue Root="HKMU" Key="Software\XDM" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" />
       </Component>
       <!-- [ProductCode] is written into the shortcut at install time. Every build has a new ProductCode; an update
            removes the old version (and its shortcut) first, then writes this one. msiexec /x works without
