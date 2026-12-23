@@ -480,6 +480,8 @@ class NewDownloadWindow : JDialog(null as Window?) {
             // The link the browser was redirected from leads to the captured URL, not to one typed over it.
             sourceUrl = taskInfo?.sourceUrl?.takeIf { taskInfo?.url == url },
             sourceCookie = taskInfo?.sourceCookie?.takeIf { taskInfo?.url == url },
+            // A Restart: the page a file host's link came from is what renews it.
+            extractor = taskInfo?.extractor?.takeIf { taskInfo?.url == url },
         )
 
         BrowserDownloads.startedFrom(taskInfo?.id) { AppContext.downloader.startHttpDownload(task, now) }

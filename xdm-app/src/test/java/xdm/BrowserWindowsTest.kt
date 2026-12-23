@@ -128,6 +128,14 @@ class BrowserWindowsTest : DownloadManagerTestBase() {
     }
 
     @Test
+    fun aRestartKeepsThePageAFileHostsLinkCameFrom() {
+        val file = ResolvedFile("Bunkr", "https://x.test/a", "https://x.test/f", "a.bin", "", "$hangingBase/a.bin", null, emptyMap())
+        val old = FileHosts.task(file, dir.path)
+        val id = fromWindow(old.copy(id = CoreUtils.uniqueId())).single()
+        assertEquals(old.extractor, taskDB.getHttpTask(id)?.extractor)
+    }
+
+    @Test
     fun resumingFollowsWhereTheDownloadCameFrom() {
         val pasted = added { dm.startHttpDownload(task()) }.single()
         val clicked = task().also { BrowserDownloads.offer(it.id) }
