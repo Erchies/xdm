@@ -337,11 +337,9 @@ data class PlaylistPick(val choice: VideoChoice, val note: Note?) {
 
 /** The download a choice becomes; started through the download manager. */
 sealed class YtDlpTask {
-    abstract val id: Long
-
-    data class Http(val task: HttpDownloadTaskInfo) : YtDlpTask() { override val id get() = task.id }
-    data class Hls(val task: HlsDownloadTaskInfo) : YtDlpTask() { override val id get() = task.id }
-    data class Dash(val task: DashDownloadTaskInfo) : YtDlpTask() { override val id get() = task.id }
+    data class Http(val task: HttpDownloadTaskInfo) : YtDlpTask()
+    data class Hls(val task: HlsDownloadTaskInfo) : YtDlpTask()
+    data class Dash(val task: DashDownloadTaskInfo) : YtDlpTask()
 }
 
 /** Where and how a choice is saved, as picked in the dialog. */

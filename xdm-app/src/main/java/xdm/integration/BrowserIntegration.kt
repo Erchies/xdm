@@ -9,6 +9,7 @@ import xdm.app.I8N
 import xdm.app.torrent.TorrentLaunch
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
+import xdm.app.BrowserDownloads
 import xdm.app.CaptureAll
 import xdm.app.update.UpdateChecker
 import xdm.app.utils.Browser
@@ -387,7 +388,10 @@ object BrowserIntegration {
 
     private fun onVideoDownloadMessage(context: RequestContext) {
         Logger.info("Received video download message..")
-        decodeBody<ExtensionMessage>(context)?.let { CaptureHandler.onVideoPicked(it) }
+        decodeBody<ExtensionMessage>(context)?.let {
+            it.vid?.let(BrowserDownloads::offer)
+            CaptureHandler.onVideoPicked(it)
+        }
     }
 
     private fun onMediaMessage(context: RequestContext) {
@@ -402,7 +406,10 @@ object BrowserIntegration {
 
     private fun onDownloadMessage(context: RequestContext) {
         Logger.info("Received download message..")
-        decodeBody<ExtensionMessage>(context)?.let { CaptureHandler.toDownload(it) }?.let { AppContext.app.addDownload(it) }
+        decodeBody<ExtensionMessage>(context)?.let { CaptureHandler.toDownload(it) }?.let {
+            BrowserDownloads.offer(it.id)
+            AppContext.app.addDownload(it)
+        }
     }
 
     /** The extension's "Download all": opens the batch dialog. Replies at once, with the usual sync. */

@@ -73,7 +73,7 @@ jobs:
         shell: bash
         run: >
           mvn -B -q -pl xdm-app -am test -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false
-          "-Dtest=xdm.app.filehosts.*Test,FileHost*Test,QuietBatchTest,ForkUpdaterTest,CaptureAllTest,LanguageFilesTest"
+          "-Dtest=xdm.app.filehosts.*Test,FileHost*Test,BrowserWindowsTest,ForkUpdaterTest,CaptureAllTest,LanguageFilesTest"
 
       - name: Build jar
         shell: bash

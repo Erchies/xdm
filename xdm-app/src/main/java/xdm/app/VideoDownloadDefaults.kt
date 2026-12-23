@@ -54,9 +54,11 @@ object VideoDownloadDefaults {
             dash != null -> dash.subtitles
             else -> emptyList()
         }
-        return AppContext.downloader.addVideoDownload(
-            videoId, name, categoryId, folder, config.maxSegments, defaultSubtitle(tracks), convertToSrt,
-        ) != null
+        return BrowserDownloads.startedFrom(videoId) {
+            AppContext.downloader.addVideoDownload(
+                videoId, name, categoryId, folder, config.maxSegments, defaultSubtitle(tracks), convertToSrt,
+            )
+        } != null
     }
 
     private fun sameLanguage(tag: String, language: String): Boolean =

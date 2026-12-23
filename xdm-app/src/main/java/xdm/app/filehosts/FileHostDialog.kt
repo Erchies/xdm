@@ -2,7 +2,6 @@ package xdm.app.filehosts
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
-import xdm.app.QuietDownloads
 import xdm.app.resolvedNoneFolder
 import xdm.app.ui.components.CappedComboBox
 import xdm.app.ui.components.MessageBox
@@ -398,10 +397,7 @@ class FileHostDialog internal constructor(near: Window?, private val settings: F
                         SwingUtilities.invokeLater { log(FileHostLogLevel.WARNING, text("FH_SKIPPED").format(File(folder, file.name))) }
                         continue
                     }
-                    val task = FileHosts.task(file, folder)
-                    // An album would open one window per file.
-                    if (files.size > 1) QuietDownloads.add(listOf(task.id))
-                    AppContext.downloader.startHttpDownload(task, now)
+                    AppContext.downloader.startHttpDownload(FileHosts.task(file, folder), now)
                     added++
                 } catch (e: Exception) {
                     Logger.error("filehosts", "Could not add ${file.name}", e)

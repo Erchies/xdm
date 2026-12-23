@@ -2,6 +2,7 @@ package xdm.app.ui.screens
 
 import com.formdev.flatlaf.FlatClientProperties
 import xdm.app.AppContext
+import xdm.app.BrowserDownloads
 import xdm.app.I8N.text
 import xdm.app.torrent.TorrentSelection
 import xdm.app.torrent.DuplicateAction
@@ -93,7 +94,7 @@ import javax.swing.table.DefaultTableCellRenderer
  *
  * An independent frame (docs/windows-and-modality.md), like the batch dialog.
  */
-class AddTorrentDialog(near: Window?, initial: String?) : JFrame() {
+class AddTorrentDialog(near: Window?, private val openedWith: String?) : JFrame() {
     // Rounded like the address fields of the other download dialogs.
     private val txtSource = JTextField(40).apply { putClientProperty(FlatClientProperties.STYLE, "arc: 10") }
     private val btnOpen = DestinationPicker.fieldIconButton(RemixIcon.FOLDER_FILL).apply {
@@ -159,9 +160,9 @@ class AddTorrentDialog(near: Window?, initial: String?) : JFrame() {
         })
         // DHT needs a few seconds to find peers: start the session while the user pastes a link.
         AppContext.downloader.torrents.warmUp()
-        txtSource.text = initial.orEmpty()
+        txtSource.text = openedWith.orEmpty()
         // The kind the field starts with: what it holds, else a .torrent file.
-        selectKind(TorrentSource.of(initial.orEmpty()) { File(it).isFile } ?: TorrentSource.TorrentFile(""))
+        selectKind(TorrentSource.of(openedWith.orEmpty()) { File(it).isFile } ?: TorrentSource.TorrentFile(""))
         txtSource.document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = sourceTimer.restart()
             override fun removeUpdate(e: DocumentEvent) = sourceTimer.restart()
@@ -608,7 +609,10 @@ class AddTorrentDialog(near: Window?, initial: String?) : JFrame() {
             filePriorities = sel?.priorities() ?: ByteArray(0),
             sequential = chkSequential.isSelected,
         )
-        if (AppContext.downloader.startTorrentDownload(task, torrentBytes, runNow = now) == null) {
+        val id = BrowserDownloads.startedFrom(openedWith) {
+            AppContext.downloader.startTorrentDownload(task, torrentBytes, runNow = now)
+        }
+        if (id == null) {
             MessageBox.show(this, title, text("TORRENT_ALREADY_ADDED"))
             return
         }

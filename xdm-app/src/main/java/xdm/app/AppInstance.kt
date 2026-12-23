@@ -88,7 +88,8 @@ interface IAppInstance {
 
     fun addVideoDownload(vid: Long, fileName: String, fileSize: Long?, fileType: String?)
 
-    fun showProgressWindow(id: Long, fileName: String)
+    /** Opens the progress window; with [onlyIfOpen] just updates one that is open, as its download started again. */
+    fun showProgressWindow(id: Long, fileName: String, onlyIfOpen: Boolean = false)
 
     fun hideProgressWindow(id: Long)
 
@@ -193,6 +194,8 @@ class AppInstance : IAppInstance {
     }
 
     override fun openTorrent(source: String) {
+        // Magnet links are opened from web pages; a .torrent file came from a folder unless XDM fetched it.
+        if (source.startsWith("magnet:", ignoreCase = true)) BrowserDownloads.offer(source)
         runOnUIThread { AppMenuHandler.showTorrentDialog(mainWindowOnScreen(), source) }
     }
 
@@ -333,13 +336,16 @@ class AppInstance : IAppInstance {
         // A .torrent link: Add torrent with its file list; the usual dialog if it is not one after all.
         if (downloadInfo != null && TorrentLinkFetcher.wants(downloadInfo)) {
             TorrentLinkFetcher.fetch(downloadInfo) { file ->
-                if (file != null) openTorrent(file.absolutePath) else showNewDownloadWindowInternal(downloadInfo)
+                if (file != null) {
+                    if (BrowserDownloads.isOffered(downloadInfo.id)) BrowserDownloads.offer(file.absolutePath)
+                    openTorrent(file.absolutePath)
+                } else showNewDownloadWindowInternal(downloadInfo)
             }
             return
         }
         if (downloadInfo != null && AppContext.config.startDownloadAutomatically) {
             pendingHandoffs.add(downloadInfo.id)
-            AppContext.downloader.startHttpDownload(downloadInfo)
+            BrowserDownloads.startedFrom(downloadInfo.id) { AppContext.downloader.startHttpDownload(downloadInfo) }
         } else {
             SwingUtilities.invokeLater {
                 showNewDownloadWindowInternal(downloadInfo)
@@ -393,13 +399,18 @@ class AppInstance : IAppInstance {
         }
     }
 
-    override fun showProgressWindow(id: Long, fileName: String) {
+    override fun showProgressWindow(id: Long, fileName: String, onlyIfOpen: Boolean) {
         // Always deferred, even on the EDT: a download started from a dialog's action would otherwise
         // show its window before that dialog closes, and on Windows closing it then activates the main
         // window over the new progress window (and a modal dialog would block the window meanwhile).
         SwingUtilities.invokeLater {
-            if (isTorrent(id)) return@invokeLater showTorrentProgress(id)
+            // A torrent's window follows its state by itself.
+            if (isTorrent(id)) return@invokeLater if (onlyIfOpen) Unit else showTorrentProgress(id)
             var prgWnd = prgWndMap[id]
+            if (onlyIfOpen) {
+                if (prgWnd?.isPaused == true) prgWnd.showStarted()
+                return@invokeLater
+            }
             if (prgWnd != null) {
                 // Resumed from its own Resume button, or from the list while it sat paused: Pause again.
                 if (prgWnd.isPaused && db.getById(id)?.status == RecordStatus.DOWNLOADING) prgWnd.showStarted()

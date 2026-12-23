@@ -3,6 +3,7 @@ package xdm.app.ui.screens
 import com.formdev.flatlaf.FlatClientProperties
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import xdm.app.AppContext
+import xdm.app.BrowserDownloads
 import xdm.app.I8N.text
 import xdm.app.filehosts.FileHostDialog
 import xdm.app.filehosts.FileHosts
@@ -481,7 +482,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
             sourceCookie = taskInfo?.sourceCookie?.takeIf { taskInfo?.url == url },
         )
 
-        AppContext.downloader.startHttpDownload(task, now)
+        BrowserDownloads.startedFrom(taskInfo?.id) { AppContext.downloader.startHttpDownload(task, now) }
         return task.id
     }
 

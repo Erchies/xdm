@@ -5,7 +5,6 @@ import xdm.app.AppContext
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
 import xdm.app.I8N.text
-import xdm.app.QuietDownloads
 import xdm.app.ui.components.CappedComboBox
 import xdm.app.ui.components.MessageBox
 import xdm.app.utils.RemixIcon
@@ -624,9 +623,7 @@ class BatchDownloadDialog(near: Window?, private val request: BatchRequest) : JF
             items = items,
             tempDir = AppContext.config.tempFolder.takeIf { items.any { it.merged } },
         )
-        if (isPastedBatch(items.size)) QuietDownloads.add(listOf(task.id))
         if (!AppContext.downloader.startBatchDownload(task)) {
-            QuietDownloads.remove(task.id)
             MessageBox.show(this, text("MENU_BATCH_DOWNLOAD"), text("BATCH_FOLDER_ERROR").format(task.batchFolder))
             validateInput()
             return
@@ -642,34 +639,30 @@ class BatchDownloadDialog(near: Window?, private val request: BatchRequest) : JF
         // One download per link is a None download: a hand-picked folder becomes the None folder.
         if (folderHandPicked) rememberHandPickedFolder(folder, underNone = true)
         rememberMode()
-        val selected = entries.filter { it.selected }
-        selected.forEach { e ->
+        entries.filter { it.selected }.forEach { e ->
             e.video?.let { video ->
                 downloadVideo(video, e.fileName, folder)
                 return@forEach
             }
-            val task = HttpDownloadTaskInfo(
-                id = uniqueId(),
-                url = e.item.url,
-                fileName = e.fileName,
-                respectFileName = e.item.fileName != null || e.nameEdited,
-                cookie = request.cookies.getOrNull(e.item.cookieGroup),
-                headers = request.headers,
-                origin = request.pageUrl,
-                categoryId = null,
-                targetFolder = folder,
-                maxPiece = AppContext.config.maxSegments,
-                authInfo = null,
-                knownFileSize = e.item.knownSize,
+            AppContext.downloader.startHttpDownload(
+                HttpDownloadTaskInfo(
+                    id = uniqueId(),
+                    url = e.item.url,
+                    fileName = e.fileName,
+                    respectFileName = e.item.fileName != null || e.nameEdited,
+                    cookie = request.cookies.getOrNull(e.item.cookieGroup),
+                    headers = request.headers,
+                    origin = request.pageUrl,
+                    categoryId = null,
+                    targetFolder = folder,
+                    maxPiece = AppContext.config.maxSegments,
+                    authInfo = null,
+                    knownFileSize = e.item.knownSize,
+                )
             )
-            if (isPastedBatch(selected.size)) QuietDownloads.add(listOf(task.id))
-            AppContext.downloader.startHttpDownload(task)
         }
         dispose()
     }
-
-    /** Several links typed or pasted into XDM: they open no windows ([QuietDownloads]). */
-    private fun isPastedBatch(count: Int) = !request.fromBrowser && count > 1
 
     /** One download for a video: merged when both tracks were found, else the one track as it is. */
     private fun downloadVideo(video: SplitVideo, fileName: String, folder: String) {

@@ -3,6 +3,7 @@ package xdm.app.ui.screens
 import com.formdev.flatlaf.FlatClientProperties
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import xdm.app.AppContext
+import xdm.app.BrowserDownloads
 import xdm.app.I8N.text
 import xdm.app.VideoDownloadDefaults
 import xdm.app.ui.components.CategoryStyle
@@ -301,10 +302,12 @@ class NewVideoDownloadWindow : JDialog(null as Window?) {
                 AppContext.config.saveStreamsAsMp4 = asMp4
                 AppContext.config.save()
             }
-            AppContext.downloader.addVideoDownload(
-                videoId, name, picker.selectedCategory?.id, picker.targetFolder, spnSegments.count,
-                (cmbSubtitles.selectedItem as? SubtitleChoice)?.track, convertToSrt, keepOriginalFormat = !asMp4,
-            )
+            BrowserDownloads.startedFrom(videoId) {
+                AppContext.downloader.addVideoDownload(
+                    videoId, name, picker.selectedCategory?.id, picker.targetFolder, spnSegments.count,
+                    (cmbSubtitles.selectedItem as? SubtitleChoice)?.track, convertToSrt, keepOriginalFormat = !asMp4,
+                )
+            }
         } finally {
             dispose()
         }
