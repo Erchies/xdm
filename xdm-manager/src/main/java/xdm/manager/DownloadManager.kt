@@ -2024,7 +2024,9 @@ class DownloadManager(
     private fun pumpQueue() {
         synchronized(queue) {
             while (activeSessions.size < config.maxParallelDownloads && queue.isNotEmpty()) {
-                val item = queue.removeFirst()
+                val next = queue.indexOfFirst { hooks.mayStart(it.id, activeSessions.keys) }
+                if (next < 0) break
+                val item = queue.removeAt(next)
                 if (!launch(item)) markNotStarted(item.id)
             }
             queueChanged()
@@ -2108,7 +2110,7 @@ class DownloadManager(
         val path = if (type == DownloadType.Batch) File(event.finalOutputFolder).absolutePath
         else File(event.finalOutputFolder, event.finalFileName).absolutePath
         try {
-            hooks.downloadFinished(path, type)
+            hooks.downloadFinished(event.id, path, type)
         } catch (error: Exception) {
             Logger.error("XDM", "Error running post-download actions", error)
         }

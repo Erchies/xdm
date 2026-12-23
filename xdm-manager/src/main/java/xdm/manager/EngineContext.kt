@@ -230,6 +230,15 @@ interface PlatformHooks {
      */
     fun downloadFinished(path: String, type: DownloadType)
 
+    /** As above, for an app that needs to know which download it was. */
+    fun downloadFinished(id: Long, path: String, type: DownloadType) = downloadFinished(path, type)
+
+    /**
+     * Whether queued download [id] may start while [active] are running; false leaves it in the queue
+     * until one of them ends. Asked with the queue locked, so it must be quick.
+     */
+    fun mayStart(id: Long, active: Set<Long>): Boolean = true
+
     /** A download failed (not stopped by the user). */
     fun downloadFailed(id: Long)
 

@@ -3,6 +3,7 @@ package xdm.app.ui.components
 import com.formdev.flatlaf.FlatClientProperties
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.filehosts.FileHostDialog
 import xdm.app.ui.screens.AboutDialog
 import xdm.app.ui.screens.SettingsWindow
 import xdm.app.utils.RemixIcon
@@ -166,6 +167,7 @@ class AppToolBar(
         item("NEW_TORRENT_DOWNLOAD") { AppMenuHandler.showTorrentDialog(window()) }
         item("MENU_STREAM_DOWNLOAD") { AppMenuHandler.showStreamDialog(window()) }
         item("MENU_BATCH_DOWNLOAD") { AppMenuHandler.showBatchDialog(window()) }
+        item("FH_TITLE") { FileHostDialog.open(shownWindow(window())) }
         return ctx
     }
 

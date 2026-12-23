@@ -3,6 +3,8 @@ package xdm.app.ui.screens
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
 import xdm.app.I8N.text
+import xdm.app.filehosts.FileHostDialog
+import xdm.app.filehosts.FileHosts
 import xdm.app.ui.components.MessageBox
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.px
@@ -62,7 +64,13 @@ class BatchUrlDialog(private val owner: Window?) : JDialog(owner) {
     }
 
     private fun onOk() {
-        val urls = parseUrls(txtUrls.text)
+        // File host links name pages, not files: they go to the dialog that lists them.
+        val hostLinks = FileHostDialog.supportedLinks(txtUrls.text)
+        val urls = parseUrls(txtUrls.text).filterNot { FileHosts.isSupported(it) }
+        if (hostLinks.isNotEmpty()) {
+            FileHostDialog.open(shownWindow(owner), hostLinks)
+            if (urls.isEmpty()) return dispose()
+        }
         if (urls.isEmpty()) {
             MessageBox.show(this, text("MENU_BATCH_DOWNLOAD"), text("BATCH_URLS_NONE"))
             return

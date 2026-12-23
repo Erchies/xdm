@@ -2,6 +2,8 @@ package xdm.app
 
 import java.awt.GraphicsEnvironment
 import java.io.File
+import xdm.app.filehosts.FileHostRefresh
+import xdm.app.filehosts.FileHosts
 import xdm.app.media.FFmpegMuxer
 import xdm.app.ui.screens.ShutdownCountdownWindow
 import xdm.app.utils.AppDirs
@@ -90,6 +92,7 @@ object DesktopUiSink : UiSink {
         // A Video download whose links expired gets new ones from yt-dlp and resumes; the error is
         // shown only if that fails.
         if (YtDlpRefresh.tryHandle(id, error) { app.showProgressError(id, it) }) return
+        if (FileHostRefresh.tryHandle(id, error) { app.showProgressError(id, it) }) return
         app.showProgressError(id, error)
     }
 
@@ -138,6 +141,14 @@ object DesktopPlatformHooks : PlatformHooks {
     override fun markDownloadedFile(file: File, source: DownloadSource): Boolean =
         AppContext.platform.markDownloadedFile(file, source)
 
+    override fun mayStart(id: Long, active: Set<Long>): Boolean = FileHosts.mayStart(id, active)
+
+    override fun downloadFinished(id: Long, path: String, type: DownloadType) {
+        if (type == DownloadType.Http) FileHosts.applyFileDate(id, path)
+        FileHosts.forget(id)
+        downloadFinished(path, type)
+    }
+
     override fun downloadFinished(path: String, type: DownloadType) {
         SoundPlayer.playIfEnabled(SoundPlayer.Sound.COMPLETE)
         if (AppContext.config.runVirusScan) {
@@ -165,6 +176,7 @@ object DesktopPlatformHooks : PlatformHooks {
     override fun loadTorrentLibrary(): Boolean = TorrentLibrary.load()
 
     override fun downloadDeleted(id: Long) {
+        FileHosts.forget(id)
         if (AppContext.hasScheduler && AppContext.scheduler.contains(id)) {
             AppContext.scheduler.removeEntry(id)
         }

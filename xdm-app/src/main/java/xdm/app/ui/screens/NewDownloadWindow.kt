@@ -4,6 +4,8 @@ import com.formdev.flatlaf.FlatClientProperties
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.filehosts.FileHostDialog
+import xdm.app.filehosts.FileHosts
 import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.CategoryStyle
 import xdm.app.ui.components.DestinationPicker
@@ -16,6 +18,7 @@ import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.createIcon
 import xdm.app.utils.getClipBoardText
+import xdm.app.utils.mainWindowOnScreen
 import xdm.app.utils.px
 import xdm.app.utils.sameWidth
 import xdm.app.utils.scaledInsets
@@ -314,6 +317,12 @@ class NewDownloadWindow : JDialog(null as Window?) {
     private fun confirmNotDuplicate(): Boolean {
         val url = txtUrl.text.trim()
         if (url.isEmpty()) return true
+        // A file host's page, not a file: its own dialog lists what is behind it.
+        if (FileHosts.isSupported(url)) {
+            FileHostDialog.open(mainWindowOnScreen(), url)
+            dispose()
+            return false
+        }
         val captured = taskInfo?.takeIf { it.url == url }
         val match = AppContext.downloader.duplicates.find(
             url, txtFileName.text.trim(), captured?.knownFileSize, captured?.etag

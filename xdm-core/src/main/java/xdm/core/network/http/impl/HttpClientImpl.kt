@@ -5,6 +5,7 @@
 package xdm.core.network.http.impl
 
 import okhttp3.*
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 import xdm.core.CoreConfig
@@ -217,8 +218,15 @@ class HttpClientImpl @JvmOverloads constructor(
         }.apply { isDaemon = true }.start()
     }
 
-    override fun getResponse(url: String, headers: HeaderMap?, cookie: String?, range: Range?): Result<HttpResponse> {
-        val requestBuilder = Request.Builder().url(url).get()
+    override fun getResponse(url: String, headers: HeaderMap?, cookie: String?, range: Range?): Result<HttpResponse> =
+        send(url, headers, cookie, range, null)
+
+    /** A POST of [payload], for the file hosts' APIs; its type goes in [headers]. */
+    fun postResponse(url: String, headers: HeaderMap?, payload: ByteArray): Result<HttpResponse> =
+        send(url, headers, null, null, payload.toRequestBody())
+
+    private fun send(url: String, headers: HeaderMap?, cookie: String?, range: Range?, payload: RequestBody?): Result<HttpResponse> {
+        val requestBuilder = Request.Builder().url(url).apply { if (payload == null) get() else post(payload) }
         val cookies: MutableSet<String> = LinkedHashSet()
 
         headers?.forEach { (name, value) ->
