@@ -133,7 +133,7 @@ este guia. Estes são do original e foram editados:
 | `lang/en.txt`, `lang/pt-br.txt` | chaves `FH_*`, `UPD_*` e `LBL_CAPTURE_ALL*`, no fim |
 | `browser-extension/*/app.js` | `*` na lista de tipos quer dizer "tudo" |
 | `packaging/windows/xdm.wxs` | o valor `InstallPath`, que diz ao XDM que ele pode se atualizar |
-| `.github/workflows/pages.yml`, `stale.yml` | só rodam no repositório original |
+| `.github/workflows/pages.yml`, `stale.yml`, `binaries.yml` | só rodam no repositório original (o `binaries.yml`, também à mão) |
 
 Ao resolver um conflito, mantenha os dois lados: o que veio do original e o que o fork acrescentou. Para
 rever só o que é do fork num arquivo:
@@ -236,7 +236,7 @@ O `Referer` é o que mais importa: o servidor recusa o arquivo sem ele.
 1. Você faz `git push origin master`.
 2. O GitHub Actions (`.github/workflows/fork-release.yml`) escolhe o próximo número, testa, gera o
    instalador e publica a versão. Acompanhe em <https://github.com/Erchies/xdm/actions>. Mudar só arquivos
-   `.md` não publica nada.
+   `.md` ou de `.github/` não publica nada; se precisar, use **Run workflow** nessa mesma página.
 3. Em cada PC, **menu → Procurar atualizações** mostra as novidades (os títulos dos seus commits) e, com o
    seu sim, baixa, confere o SHA-256 e instala. O Windows pede permissão, e o XDM volta sozinho.
 

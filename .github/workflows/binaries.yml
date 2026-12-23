@@ -57,6 +57,8 @@ concurrency:
 
 jobs:
   jar:
+    # A fork publishes with fork-release.yml; its tags must not add these installers to that release.
+    if: github.event_name != 'push' || github.repository == 'subhra74/xdm'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

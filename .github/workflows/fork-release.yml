@@ -10,8 +10,8 @@ name: Publish fork build
 on:
   push:
     branches: [ "master" ]
-    # Notes alone change nothing in the app.
-    paths-ignore: [ "**.md", "docs/**" ]
+    # Notes and workflows alone change nothing in the app.
+    paths-ignore: [ "**.md", "docs/**", ".github/**" ]
   workflow_dispatch:
 
 permissions:
