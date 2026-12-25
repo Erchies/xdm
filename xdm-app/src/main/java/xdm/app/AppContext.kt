@@ -11,6 +11,7 @@ import xdm.capture.ICapturedVideoTracker
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.network.http.HttpAuth
 import xdm.core.util.Logger
+import xdm.core.util.PlatformUtils
 import xdm.integration.BrowserIntegration
 import xdm.manager.DownloadManager
 import xdm.manager.EngineContext
@@ -129,7 +130,7 @@ object AppContext {
             // happens before the UI exists - but after the theme and translations, so both paths
             // out of here can talk to the user. The accept loop starts only once the services and
             // the window are up; connections that arrive meanwhile wait in the listen backlog.
-            when (BrowserIntegration.acquire(args)) {
+            when (val outcome = BrowserIntegration.acquire(args)) {
                 BrowserIntegration.Acquired.Primary -> {
                     // Only the one instance may clear it: another one's dialogs and runs use it.
                     YtDlpSubtitles.cleanUp()
@@ -145,13 +146,40 @@ object AppContext {
                     exitProcess(0)
                 }
 
-                BrowserIntegration.Acquired.PortTaken -> {
-                    Logger.error("Port ${BrowserIntegration.PORT} is in use by another program")
+                is BrowserIntegration.Acquired.PortTaken -> {
+                    val port = outcome.port
+                    Logger.error("Port $port is in use by another program")
                     app.showFatalError(
-                        I8N.text("ERR_PORT_IN_USE")?.replace("%s", "${BrowserIntegration.PORT}")
-                            ?: "Another program is using port ${BrowserIntegration.PORT}, which XDM needs." +
+                        I8N.text("ERR_PORT_IN_USE")?.replace("%s", "$port")
+                            ?: "Another program is using port $port, which XDM needs." +
                             " Please close that program and start XDM again."
                     )
+                    exitProcess(1)
+                }
+
+                is BrowserIntegration.Acquired.NoPortAvailable -> {
+                    val ports = outcome.ports.joinToString(", ")
+                    Logger.error("None of the integration ports could be opened: $ports")
+                    app.showFatalError(buildString {
+                        append(
+                            I8N.text("ERR_NO_PORT")?.replace("%s", ports)
+                                ?: "XDM could not open any of the ports it needs for its browser integration" +
+                                " ($ports). Another program may be holding them."
+                        )
+                        // Windows reserves blocks of ports for Hyper-V, WSL and Docker at boot, and
+                        // a reserved port is refused to everyone: nothing to close, so say what does
+                        // give the port back.
+                        if (PlatformUtils.isWindows) {
+                            append("\n\n")
+                            append(
+                                I8N.text("ERR_NO_PORT_WINDOWS")?.replace("%s", "${BrowserIntegration.PORT}")
+                                    ?: "On Windows the system itself can reserve a port. In a terminal" +
+                                    " started as administrator, run: net stop winnat | netsh int ipv4 add" +
+                                    " excludedportrange protocol=tcp startport=${BrowserIntegration.PORT}" +
+                                    " numberofports=1 | net start winnat"
+                            )
+                        }
+                    })
                     exitProcess(1)
                 }
             }

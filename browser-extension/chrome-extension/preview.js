@@ -9,7 +9,27 @@
  * The request goes straight to XDM rather than through the background connector: a slow or failed
  * preview must not look like XDM going away.
  */
-const PREVIEW_URL = "http://127.0.0.1:8597/preview";
+/**
+ * XDM's ports, in the order it takes them, and where it was found last. Kept in step with
+ * BrowserIntegration.PORTS and with connector.js by hand: the popup loads this as a plain script,
+ * so it cannot import either of them.
+ */
+const APP_PORTS = [8597, 8797, 8997, 9197, 9397];
+const PORT_KEY = "xdmPort";
+
+/** The preview endpoint on the port XDM was last found on, or the first candidate. */
+async function previewUrl() {
+    let port = APP_PORTS[0];
+    try {
+        const stored = await chrome.storage.local.get(PORT_KEY);
+        if (stored && APP_PORTS.indexOf(stored[PORT_KEY]) >= 0) {
+            port = stored[PORT_KEY];
+        }
+    } catch (e) {
+        // The default is the right guess often enough.
+    }
+    return "http://127.0.0.1:" + port + "/preview";
+}
 const PREVIEW_TIMEOUT_MS = 20000;
 const PREVIEW_WIDTH = 160;
 
@@ -31,7 +51,7 @@ class FramePreviews {
 
     /** Asks XDM for keyframes of item [id] and decodes them; resolves to JPEG data URLs in time order. */
     static async load(id) {
-        const res = await fetch(PREVIEW_URL, {
+        const res = await fetch(await previewUrl(), {
             method: "POST",
             body: JSON.stringify({ vid: id + "" }),
             signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS)

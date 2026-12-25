@@ -121,7 +121,9 @@ este guia. Estes são do original e foram editados:
 | `xdm-manager/.../DownloadManager.kt` | `pumpQueue` pergunta a `mayStart` (um Bunkr por vez); o gancho de término recebe o número |
 | `DesktopEngineHost.kt` | liga tudo: renovação de link, data do arquivo, um Bunkr por vez, quem abre janela |
 | `AppInstance.kt` | `showProgressWindow(onlyIfOpen)`; origem dos downloads e torrents do navegador |
-| `integration/BrowserIntegration.kt` | marca o que veio do navegador; envia a lista de "capturar todos" |
+| `integration/BrowserIntegration.kt` | marca o que veio do navegador; envia a lista de "capturar todos"; **a lista de portas** (`PORTS`) e a escolha de uma delas |
+| `AppContext.kt` | trata as duas falhas de porta (`PortTaken`, `NoPortAvailable`) |
+| `xdm-capture/.../VideoHelper.kt` | `integrationPort`: o filtro segue a porta que o XDM pegou |
 | `AppConfig.kt` | "capturar todos" (`*`) ligado em instalações novas |
 | `VideoDownloadDefaults.kt`, `ui/screens/NewVideoDownloadWindow.kt`, `ui/screens/AddTorrentDialog.kt` | `BrowserDownloads.startedFrom` em volta do início do download |
 | `ui/screens/NewDownloadWindow.kt` | o mesmo; desvia links GoFile/Bunkr/Erome; "Reiniciar" guarda a página de origem |
@@ -133,6 +135,8 @@ este guia. Estes são do original e foram editados:
 | `utils/win/Win32Registry.kt` | leitura em HKLM (`getMachineString`) |
 | `lang/en.txt`, `lang/pt-br.txt` | chaves `FH_*`, `SB_*`, `UPD_*` e `LBL_CAPTURE_ALL*`, no fim |
 | `browser-extension/*/app.js` | `*` na lista de tipos quer dizer "tudo" |
+| `browser-extension/*/connector.js` | procura o XDM na lista de portas e guarda a que respondeu |
+| `browser-extension/*/preview.js`, `firefox-extension/app/request-watcher.js` | usam a porta encontrada, não a fixa |
 | `packaging/windows/xdm.wxs` | o valor `InstallPath`, que diz ao XDM que ele pode se atualizar |
 | `.github/workflows/pages.yml`, `stale.yml`, `binaries.yml` | só rodam no repositório original (o `binaries.yml`, também à mão) |
 
@@ -331,6 +335,10 @@ export PATH="$JAVA_HOME/bin:/c/Users/rafae/tools/apache-maven-3.9.16/bin:$PATH"
   link, que é assinado de novo (`signAgain`). "Renovar link" faz o mesmo na hora, e só abre a janela manual se o
   site não der um link.
 - **Sem internet:** esses downloads esperam a rede voltar e retomam sozinhos, sem gastar tentativa.
+- **Porta da integração:** o XDM prefere a 8597 e, se não conseguir abri-la, tenta 8797, 8997, 9197 e 9397
+  (`BrowserIntegration.PORTS`). As extensões varrem a mesma lista e guardam a porta que respondeu. Só desiste
+  quando nenhuma serve, ou quando alguém aceita a conexão e não responde — que é a cara de um XDM ainda
+  iniciando, e tomar outra porta ali deixaria dois XDM rodando.
 - **Bunkr:** um download por vez, mesmo com o limite geral maior.
 - **Repetidos:** o que já está na pasta ou na lista é pulado, com aviso no quadro de mensagens.
 
@@ -352,6 +360,9 @@ export PATH="$JAVA_HOME/bin:/c/Users/rafae/tools/apache-maven-3.9.16/bin:$PATH"
 | Erome: "Nenhum arquivo encontrado" | as tags `<source>` ou a classe `img` mudaram | `mediaUrls` |
 | Erome: lista, mas o download dá 403 | o servidor passou a exigir outro `Referer` ou um cookie | `resolve` |
 | Erome: nenhuma resposta | pode ser bloqueio do provedor: `curl -I https://www.erome.com/` | nada no código |
+| "Outro programa está usando a porta 8597" | alguém aceita a conexão e não responde na porta; se ninguém estiver escutando, é reserva do Windows | `netstat -ano \| findstr 8597`; `netsh interface ipv4 show excludedportrange protocol=tcp` |
+| Nenhuma porta pôde ser aberta | o Hyper-V/WSL reservou todas as faixas candidatas | como administrador: `net stop winnat`, `netsh int ipv4 add excludedportrange protocol=tcp startport=8597 numberofports=1`, `net start winnat` |
+| A extensão não acha o XDM, mas ele está aberto | extensão antiga, que só conhece a 8597 | atualize a extensão deste fork, ou devolva a 8597 com o `netsh` acima |
 
 ## Limites conhecidos
 

@@ -65,6 +65,14 @@ class SingleInstanceTest {
 
     private fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
+    /** A binder that refuses the given ports the way a reserved port does: no socket, no listener. */
+    private fun blocking(vararg reserved: Int): (Int) -> ServerSocket? = { port ->
+        if (port in reserved) null else realBind(port)
+    }
+
+    private fun realBind(port: Int): ServerSocket? =
+        runCatching { ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", port)) } }.getOrNull()
+
     /** A listener that is not XDM: it accepts and hangs up without answering. */
     private fun rudeListener(port: Int): ServerSocket =
         ServerSocket().apply {
@@ -77,10 +85,24 @@ class SingleInstanceTest {
             }.apply { isDaemon = true }.start()
         }
 
+    /** Holds the port open and says nothing at all, the way XDM does between bind and serve. */
+    private fun silentListener(port: Int): ServerSocket =
+        ServerSocket().apply {
+            bind(InetSocketAddress("127.0.0.1", port))
+            strays.add(this)
+            Thread {
+                val held = mutableListOf<Socket>()
+                while (!isClosed) {
+                    runCatching { held.add(accept()) }
+                }
+                held.forEach { runCatching { it.close() } }
+            }.apply { isDaemon = true }.start()
+        }
+
     @Test
     fun freePortIsAcquiredAndHeld() {
         val port = freePort()
-        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), port))
+        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), listOf(port)))
 
         // Holding it means holding it: nothing else can bind while we are primary.
         val second = runCatching { ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", port)) } }
@@ -91,22 +113,92 @@ class SingleInstanceTest {
     @Test
     fun secondLaunchHandsOverAndIsToldToExit() {
         val port = freePort()
-        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), port))
+        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), listOf(port)))
         BrowserIntegration.serve()
 
-        val outcome = BrowserIntegration.acquire(arrayOf("xdm-app://launch"), port)
+        val outcome = BrowserIntegration.acquire(arrayOf("xdm-app://launch"), listOf(port))
 
         assertEquals(BrowserIntegration.Acquired.AnotherInstance, outcome)
         assertEquals(1, shown.get(), "the running instance should have been asked to show itself")
     }
 
     @Test
-    fun portHeldByAnotherProgramIsReported() {
+    fun portHeldByAnotherProgramIsReportedWhenThereIsNowhereElseToGo() {
         val port = freePort()
         rudeListener(port)
 
-        assertEquals(BrowserIntegration.Acquired.PortTaken, BrowserIntegration.acquire(emptyArray(), port))
+        assertEquals(
+            BrowserIntegration.Acquired.NoPortAvailable(listOf(port)),
+            BrowserIntegration.acquire(emptyArray(), listOf(port))
+        )
         assertEquals(0, shown.get(), "nothing should have been asked to show a window")
+    }
+
+    /** A program sitting on the preferred port is a reason to move over, not to refuse to start. */
+    @Test
+    fun anotherProgramOnThePreferredPortIsPassedOver() {
+        val taken = freePort()
+        val free = freePort()
+        rudeListener(taken)
+
+        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), listOf(taken, free)))
+        assertEquals(free, BrowserIntegration.activePort)
+    }
+
+    /**
+     * The case this list exists for: Windows reserves blocks of ports at boot, and a reserved port
+     * cannot be bound although nothing is listening on it. There is no program to close, so XDM
+     * takes the next port instead of telling the user to close something that is not there.
+     */
+    @Test
+    fun portTheSystemWillNotGiveUpIsPassedOver() {
+        val reserved = freePort()
+        val free = freePort()
+
+        val outcome = BrowserIntegration.acquire(emptyArray(), listOf(reserved, free), binder = blocking(reserved))
+
+        assertEquals(BrowserIntegration.Acquired.Primary, outcome)
+        assertEquals(free, BrowserIntegration.activePort)
+    }
+
+    @Test
+    fun noUsablePortAtAllIsReported() {
+        val ports = listOf(freePort(), freePort())
+
+        val outcome = BrowserIntegration.acquire(emptyArray(), ports, binder = blocking(*ports.toIntArray()))
+
+        assertEquals(BrowserIntegration.Acquired.NoPortAvailable(ports), outcome)
+    }
+
+    /** A running XDM is found wherever on the list it ended up, not only on the first port. */
+    @Test
+    fun handoverFindsTheInstanceOnALaterPort() {
+        val reserved = freePort()
+        val port = freePort()
+        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), listOf(port)))
+        BrowserIntegration.serve()
+
+        val outcome = BrowserIntegration.acquire(
+            arrayOf("xdm-app://launch"), listOf(reserved, port), binder = blocking(reserved)
+        )
+
+        assertEquals(BrowserIntegration.Acquired.AnotherInstance, outcome)
+        assertEquals(1, shown.get(), "the running instance should have been asked to show itself")
+    }
+
+    /**
+     * A port that takes the connection and never answers is most likely an XDM that is still
+     * starting up: moving to another port there would leave two XDMs running.
+     */
+    @Test
+    fun portThatAcceptsAndNeverAnswersStopsTheLaunch() {
+        val silent = freePort()
+        val free = freePort()
+        silentListener(silent)
+
+        val outcome = BrowserIntegration.acquire(emptyArray(), listOf(silent, free))
+
+        assertEquals(BrowserIntegration.Acquired.PortTaken(silent), outcome)
     }
 
     /**
@@ -128,7 +220,7 @@ class SingleInstanceTest {
             }
         }.apply { isDaemon = true }.start()
 
-        val outcome = BrowserIntegration.acquire(emptyArray(), port)
+        val outcome = BrowserIntegration.acquire(emptyArray(), listOf(port))
 
         assertTrue(probed.await(5, TimeUnit.SECONDS), "the fake instance was never probed")
         assertEquals(BrowserIntegration.Acquired.Primary, outcome)

@@ -1,6 +1,22 @@
 "use strict";
 
-const APP_BASE_URL = "http://127.0.0.1:8597";
+/**
+ * The ports XDM may be listening on, in the order it takes them (BrowserIntegration.PORTS in the
+ * app). It prefers 8597, but a port can be impossible to open with nobody on it - Windows reserves
+ * blocks of ports for Hyper-V, WSL and Docker at boot - and XDM then moves to the next one. So the
+ * extension looks along the same list instead of deciding XDM is absent.
+ */
+const APP_PORTS = [8597, 8797, 8997, 9197, 9397];
+
+/** Where XDM answered last, kept so a restarted background page starts where it left off. */
+const PORT_KEY = "xdmPort";
+
+const baseUrlFor = port => "http://127.0.0.1:" + port;
+
+/** True for the extension's own traffic to XDM, on whichever port it was found. */
+function isXdmUrl(url) {
+    return APP_PORTS.some(port => url.startsWith(baseUrlFor(port) + "/"));
+}
 
 /**
  * Sent with every request so XDM can tell which extension and version is talking to it, and ask
@@ -39,6 +55,8 @@ class Connector {
         this.lastAttemptAt = 0;
         // The MV2 background page is persistent, so an in-memory id lasts as long as the extension.
         this.clientId = crypto.randomUUID();
+        /** Where XDM answered last; the first candidate until a lookup says otherwise. */
+        this.baseUrl = baseUrlFor(APP_PORTS[0]);
     }
 
     connect() {
@@ -89,9 +107,70 @@ class Connector {
         }
         this.lastAttemptAt = Date.now();
         this.logger.log("Looking for XDM (" + reason + ")");
-        return fetch(APP_BASE_URL + "/sync", { headers: XDM_HEADERS })
-            .then(this.onResponse.bind(this))
+        return this.findXdm()
+            .then(this.onSnapshot.bind(this))
             .catch(err => this.disconnect());
+    }
+
+    /**
+     * Finds XDM and returns the state it answered with. The port it was on last is tried first and
+     * the rest of the list after it; a port with nothing behind it refuses the connection at once,
+     * so a full sweep is quick, and it only happens while XDM is not connected anyway.
+     */
+    async findXdm() {
+        const remembered = await this.rememberedPort();
+        const ports = remembered ? [remembered].concat(APP_PORTS.filter(p => p !== remembered)) : APP_PORTS;
+        for (const port of ports) {
+            const base = baseUrlFor(port);
+            let json;
+            try {
+                const res = await fetch(base + "/sync", { headers: XDM_HEADERS });
+                if (!res.ok) {
+                    continue;
+                }
+                json = await res.json();
+            } catch (err) {
+                // Refused, timed out, or not JSON at all: whatever is there, it is not XDM.
+                continue;
+            }
+            // Anything may be listening on a loopback port, so the reply has to look like XDM's.
+            if (!json || (json.instanceId === undefined && json.fileExts === undefined && json.enabled === undefined)) {
+                continue;
+            }
+            if (base !== this.baseUrl) {
+                this.logger.log("XDM answered on port " + port);
+            }
+            this.baseUrl = base;
+            await this.rememberPort(port);
+            return json;
+        }
+        throw new Error("XDM is not listening on any of " + APP_PORTS.join(", "));
+    }
+
+    /** The port from the last successful lookup, if it is still one this build knows. */
+    async rememberedPort() {
+        try {
+            const stored = await browser.storage.local.get(PORT_KEY);
+            const port = stored && stored[PORT_KEY];
+            return APP_PORTS.indexOf(port) >= 0 ? port : undefined;
+        } catch (err) {
+            return undefined;
+        }
+    }
+
+    async rememberPort(port) {
+        try {
+            await browser.storage.local.set({ [PORT_KEY]: port });
+        } catch (err) {
+            // Nothing breaks without it; the next lookup just sweeps the list again.
+        }
+    }
+
+    /** What onResponse does, for a snapshot findXdm has already decoded. */
+    onSnapshot(json) {
+        this.connected = true;
+        this.startLongPoll();
+        this.applyMessage(json);
     }
 
 
@@ -142,7 +221,7 @@ class Connector {
         }
         const startedAt = Date.now();
         try {
-            const res = await fetch(APP_BASE_URL + "/poll", {
+            const res = await fetch(this.baseUrl + "/poll", {
                 method: "POST",
                 headers: XDM_HEADERS,
                 body: JSON.stringify({ clientId: this.clientId, version: this.version })
@@ -175,7 +254,7 @@ class Connector {
 
     verifyConnection() {
         this.lastAttemptAt = Date.now();
-        fetch(APP_BASE_URL + "/sync", { headers: XDM_HEADERS })
+        fetch(this.baseUrl + "/sync", { headers: XDM_HEADERS })
             .then(this.onResponse.bind(this))
             .catch(err => this.disconnect());
     }
@@ -184,7 +263,7 @@ class Connector {
         // A command is a user action: it is never throttled, but it does count as having just
         // reached out, so no lookup follows right behind it.
         this.lastAttemptAt = Date.now();
-        return fetch(APP_BASE_URL + url, { method: "POST", headers: XDM_HEADERS, body: JSON.stringify(data) })
+        return fetch(this.baseUrl + url, { method: "POST", headers: XDM_HEADERS, body: JSON.stringify(data) })
             .then(this.onResponse.bind(this))
             .catch(err => this.disconnect());
     }

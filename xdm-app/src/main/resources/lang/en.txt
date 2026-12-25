@@ -408,6 +408,8 @@ REF_APPLY=Apply
 ERR_REF_INVALID_URL=Please enter a valid http or https address
 ERR_REF_HDR_NAME=Please enter a header name
 ERR_PORT_IN_USE=Another program is using port %s, which XDM needs for its browser integration. Please close that program and start XDM again.
+ERR_NO_PORT=XDM could not open any of the ports it needs for its browser integration (%s). Another program may be holding them.
+ERR_NO_PORT_WINDOWS=Windows itself can reserve a port, and then no program can use it. To give port %s back, open a terminal as administrator and run these three commands: net stop winnat / netsh int ipv4 add excludedportrange protocol=tcp startport=%s numberofports=1 / net start winnat
 DUP_TITLE=Duplicate download
 MSG_DUP_SAME=This file is already in your download list:
 MSG_DUP_LIKELY=A download that looks like the same file is already in your list:

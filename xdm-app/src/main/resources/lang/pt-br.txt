@@ -331,6 +331,8 @@ REF_APPLY=Aplicar
 ERR_REF_INVALID_URL=Informe um endereço http ou https válido
 ERR_REF_HDR_NAME=Informe o nome do cabeçalho
 ERR_PORT_IN_USE=Outro programa está usando a porta %s, que o XDM precisa para a integração com o navegador. Feche esse programa e inicie o XDM novamente.
+ERR_NO_PORT=O XDM não conseguiu abrir nenhuma das portas de que precisa para a integração com o navegador (%s). Pode haver outro programa ocupando todas elas.
+ERR_NO_PORT_WINDOWS=O próprio Windows pode reservar uma porta, e aí nenhum programa consegue usá-la. Para devolver a porta %s, abra um terminal como administrador e execute estes três comandos: net stop winnat / netsh int ipv4 add excludedportrange protocol=tcp startport=%s numberofports=1 / net start winnat
 DUP_TITLE=Download duplicado
 MSG_DUP_SAME=Este arquivo já está na sua lista de downloads:
 MSG_DUP_LIKELY=Um download que parece ser o mesmo arquivo já está na sua lista:

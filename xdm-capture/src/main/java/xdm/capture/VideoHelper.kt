@@ -301,11 +301,20 @@ object VideoHelper {
         return !isExcludedHttpVideo(url, contentType)
     }
 
+    /**
+     * The browser-integration port XDM ended up on. 8597 until the app says otherwise: it takes the
+     * first port the system lets it have (BrowserIntegration.PORTS), and the URLs below have to
+     * follow it, or XDM's own traffic would be offered back to the user as a video.
+     */
+    @Volatile
+    @JvmField
+    var integrationPort: Int = 8597
+
     /** URLs and types never offered as a plain HTTP video: XDM's own ports, Facebook CDN, HDS/m4s fragments. */
     private fun isExcludedHttpVideo(url: String, contentType: String?): Boolean =
         (StringUtils.containsIgnoreCase(url, "http://127.0.0.1:9614") || StringUtils.containsIgnoreCase(
             url,
-            "http://127.0.0.1:8597"
+            "http://127.0.0.1:$integrationPort"
         ) || StringUtils.containsIgnoreCase(url, "fbcdn") || StringUtils.containsIgnoreCase(
             url,
             "abst"

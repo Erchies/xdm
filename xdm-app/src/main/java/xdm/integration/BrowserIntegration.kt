@@ -20,20 +20,40 @@ import xdm.capture.CaptureHandler
 import xdm.capture.ExtensionMessage
 import xdm.capture.MediaFilter
 import xdm.capture.PageTrackMessage
+import xdm.capture.VideoHelper
 import xdm.core.util.*
 import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 object BrowserIntegration {
-    /** The port the extension talks to, and the process-wide lock on "being XDM" (see [acquire]). */
+    /** The port the extension looks for first, and the process-wide lock on "being XDM" (see [acquire]). */
     const val PORT = 8597
+
+    /**
+     * The ports [acquire] tries, in order.
+     *
+     * A port can be impossible to open with nobody listening on it: Windows lets Hyper-V, WSL and
+     * Docker reserve blocks of 100 consecutive ports at boot, and a reserved port is refused to
+     * everyone ("permission denied", not "address in use"). 8597 lands inside such a block often
+     * enough that users meet it, and XDM used to stop there and blame a program that did not exist.
+     * The alternatives are 200 apart, so one reserved block cannot swallow two of them, and the
+     * browser extensions sweep this same list looking for XDM.
+     */
+    val PORTS: List<Int> = listOf(PORT, 8797, 8997, 9197, 9397)
+
+    /** The port this process took; only meaningful once [acquire] has returned [Acquired.Primary]. */
+    @Volatile
+    var activePort: Int = PORT
+        private set
 
     private const val LOOPBACK = "127.0.0.1"
 
@@ -78,16 +98,39 @@ object BrowserIntegration {
     private val stateChangingPaths =
         setOf("/download", "/media", "/track", "/vid", "/batch", "/clear", "/clear-tab", "/tab-update", "/show", "/poll", "/preview")
 
-    /** What [acquire] found when it tried to take ownership of [PORT]. */
+    /** What [acquire] found when it tried to take ownership of a port. */
     sealed interface Acquired {
         /** This process owns the port: it is the one XDM. Carry on starting up, then call [serve]. */
         object Primary : Acquired
 
-        /** Another XDM already owns it and has been asked to show itself. This process should exit. */
+        /** Another XDM already owns one and has been asked to show itself. This process should exit. */
         object AnotherInstance : Acquired
 
-        /** Something that is not XDM holds the port. XDM cannot run; tell the user and exit. */
-        object PortTaken : Acquired
+        /**
+         * [port] is held by something that takes the connection and then says nothing. An XDM still
+         * starting up holds its port exactly like that - it binds before its services are up - so
+         * this launch stops rather than move to another port and leave two XDMs running, each sure
+         * it is the only one.
+         */
+        data class PortTaken(val port: Int) : Acquired
+
+        /** Not one of [ports] could be opened. XDM cannot run; tell the user and exit. */
+        data class NoPortAvailable(val ports: List<Int>) : Acquired
+    }
+
+    /** What holds a port that could not be bound. */
+    private enum class Holder {
+        /** A running XDM, which this launch can hand its arguments to. */
+        XDM,
+
+        /** Someone else's server: it answered, but not like XDM. */
+        STRANGER,
+
+        /** Took the connection and answered nothing - most likely an XDM that is still starting. */
+        SILENT,
+
+        /** Nothing is listening, so the bind failed because the system is holding the port back. */
+        NOBODY
     }
 
     /**
@@ -98,30 +141,61 @@ object BrowserIntegration {
      * instance that holds it. A second launch therefore does not fight for the port: it asks the
      * running XDM to show its window ([postShow]) and exits.
      *
-     * A busy port is not assumed to be XDM: an unrelated process can be sitting on it, and in that
-     * case XDM must say so rather than silently exit and look broken.
+     * A busy port is not assumed to be XDM: an unrelated process can be sitting on it. What a port
+     * may not do is decide whether XDM runs at all, so a candidate held by a stranger, or one the
+     * system refuses to hand out, is passed over for the next in [ports].
+     *
+     * [binder] is the seam the tests reach for: a port the OS will not give up is otherwise not
+     * something a test can arrange.
      */
-    fun acquire(args: Array<String>, port: Int = PORT): Acquired {
-        bind(port)?.let {
-            serverSocket = it
-            return Acquired.Primary
+    fun acquire(
+        args: Array<String>,
+        ports: List<Int> = PORTS,
+        binder: (Int) -> ServerSocket? = ::bind,
+    ): Acquired {
+        val passedOver = mutableListOf<Int>()
+        for (port in ports) {
+            binder(port)?.let { return primary(it, port, passedOver) }
+            when (val holder = probe(port)) {
+                Holder.XDM -> {
+                    if (postShow(args, port)) {
+                        return Acquired.AnotherInstance
+                    }
+                    // The instance we just probed went away between the probe and the request, so
+                    // the port may be free again: one more try before giving up, otherwise this
+                    // launch ends with no XDM at all even though the user asked for one.
+                    Logger.info("INTEGRATION", "The running instance did not answer; retrying the bind")
+                    binder(port)?.let { return primary(it, port, passedOver) }
+                    return if (probe(port) == Holder.XDM) Acquired.AnotherInstance else Acquired.PortTaken(port)
+                }
+
+                Holder.SILENT -> {
+                    Logger.error("INTEGRATION", "Port $port is held by something that never answers")
+                    return Acquired.PortTaken(port)
+                }
+
+                Holder.STRANGER, Holder.NOBODY -> {
+                    val why = if (holder == Holder.STRANGER) "another program holds it" else "the system reserved it"
+                    Logger.info("INTEGRATION", "Port $port is unavailable ($why); trying the next one")
+                    passedOver += port
+                }
+            }
         }
-        if (!looksLikeXdm(port)) {
-            Logger.error("INTEGRATION", "Port $port is held by something that is not XDM")
-            return Acquired.PortTaken
+        Logger.error("INTEGRATION", "No integration port could be opened; tried ${ports.joinToString()}")
+        return Acquired.NoPortAvailable(ports)
+    }
+
+    /** Keeps the socket this launch won, and tells the rest of XDM which port it is on. */
+    private fun primary(socket: ServerSocket, port: Int, passedOver: List<Int>): Acquired {
+        serverSocket = socket
+        activePort = port
+        // The capture side filters XDM's own traffic out of what it offers the user, and it can
+        // only do that if it knows where XDM ended up.
+        VideoHelper.integrationPort = port
+        if (passedOver.isNotEmpty()) {
+            Logger.info("INTEGRATION", "Browser integration is on port $port (${passedOver.joinToString()} could not be used)")
         }
-        if (postShow(args, port)) {
-            return Acquired.AnotherInstance
-        }
-        // The instance we just probed went away between the probe and the request, so the port may
-        // be free again: one more try before giving up, otherwise this launch ends with no XDM at
-        // all even though the user asked for one.
-        Logger.info("INTEGRATION", "The running instance did not answer; retrying the bind")
-        bind(port)?.let {
-            serverSocket = it
-            return Acquired.Primary
-        }
-        return if (looksLikeXdm(port)) Acquired.AnotherInstance else Acquired.PortTaken
+        return Acquired.Primary
     }
 
     /** Starts serving the socket taken by [acquire]. Call once the app's services are up. */
@@ -140,24 +214,42 @@ object BrowserIntegration {
         })
     }
 
-    /** Binds the port, or returns null if someone else already holds it. */
+    /** Binds the port, or returns null if it cannot be had - held by someone, or reserved. */
     private fun bind(port: Int): ServerSocket? = runCatching {
         ServerSocket().apply { bind(InetSocketAddress(LOOPBACK, port)) }
     }.getOrNull()
 
     /**
-     * Asks whoever holds the port whether they are XDM. Deliberately lenient about which fields it
-     * finds: during an upgrade a new binary can meet a running older one whose `/sync` predates
-     * some of them.
+     * Asks whoever holds the port whether they are XDM, and separates the answers that lead to
+     * different decisions (see [Holder]). Deliberately lenient about which fields it finds: during
+     * an upgrade a new binary can meet a running older one whose `/sync` predates some of them.
      */
-    private fun looksLikeXdm(port: Int): Boolean = runCatching {
-        val body = open("http://$LOOPBACK:$port/sync", port).run {
-            requestMethod = "GET"
-            if (responseCode != 200) return false
-            inputStream.use { it.readBytes().toString(StandardCharsets.UTF_8) }
+    private fun probe(port: Int): Holder {
+        val connection = open("http://$LOOPBACK:$port/sync", port)
+        return try {
+            connection.requestMethod = "GET"
+            val body = if (connection.responseCode == 200) {
+                connection.inputStream.use { it.readBytes().toString(StandardCharsets.UTF_8) }
+            } else {
+                ""
+            }
+            if (listOf("\"instanceId\"", "\"enabled\"", "\"fileExts\"").any { it in body }) {
+                Holder.XDM
+            } else {
+                Holder.STRANGER
+            }
+        } catch (e: ConnectException) {
+            // Refused: the port is empty, and the bind that failed before this was refused by the
+            // system itself rather than by another program.
+            Holder.NOBODY
+        } catch (e: SocketTimeoutException) {
+            Holder.SILENT
+        } catch (e: IOException) {
+            Holder.STRANGER
+        } finally {
+            connection.disconnect()
         }
-        listOf("\"instanceId\"", "\"enabled\"", "\"fileExts\"").any { it in body }
-    }.getOrDefault(false)
+    }
 
     /**
      * Tells the running instance to come to the front. The arguments this launch was given travel

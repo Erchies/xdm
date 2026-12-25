@@ -157,7 +157,7 @@ class RequestWatcher {
             return;
         }
         this.requestMap.delete(reqId);
-        if (res.url.startsWith(APP_BASE_URL + "/")) {
+        if (isXdmUrl(res.url)) {
             // XDM itself. Never cancel the extension's own channel to it.
             return;
         }

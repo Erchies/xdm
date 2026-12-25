@@ -556,7 +556,7 @@ object RecordingSession {
 
     // ---- the extension's side of the integration port --------------------------------------
 
-    private fun extensionBase() = "http://127.0.0.1:${BrowserIntegration.PORT}"
+    private fun extensionBase() = "http://127.0.0.1:${BrowserIntegration.activePort}"
 
     private fun post(path: String, body: String) {
         val status = request(extensionBase(), "POST", path, body).first
